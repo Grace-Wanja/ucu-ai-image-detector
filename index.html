@@ -63,7 +63,7 @@
         <button type="button" class="card" data-go="pick">
           <svg class="art a-samples" viewBox="0 0 160 100" aria-hidden="true"><rect width="160" height="100" rx="8" fill="#DCEBDD"/><rect x="22" y="12" width="116" height="76" rx="4" fill="#fff" stroke="#B3CDB8"/><g fill="none" stroke="#0E7A2B" stroke-width="2.5"><rect x="26" y="16" width="26" height="26"/><rect x="108" y="16" width="26" height="26"/><rect x="67" y="37" width="26" height="26"/><rect x="26" y="58" width="26" height="26"/><rect x="108" y="58" width="26" height="26"/></g></svg>
           <h3>AI photo check</h3>
-          <p>Five samples of your photo are scored, giving one clear verdict: likely real, uncertain, or likely AI.</p>
+          <p>Five full-sharpness samples of your photo are scored, giving one clear verdict: likely real, uncertain, or likely AI.</p>
           <span class="go">Check a photo</span>
         </button>
         <button type="button" class="card" data-go="pick">
@@ -217,7 +217,7 @@
     <div id="bresults" hidden>
       <div id="bsum" class="sumrow"></div>
       <div id="bcm" class="cmwrap">
-        <div><h3>Confusion matrix at the model's decision line (58%)</h3><p class="small">Two answers only, so it can be compared with the notebook.</p><div id="cm2"></div></div>
+        <div><h3>Confusion matrix at the model's decision line (40%)</h3><p class="small">Two answers only, so it can be compared with the notebook.</p><div id="cm2"></div></div>
         <div><h3>What users see: three verdicts</h3><p class="small">The middle column is "Uncertain".</p><div id="cm3"></div></div>
       </div>
       <div id="bgroups"></div>
@@ -259,9 +259,9 @@
           <i id="rpin"></i>
         </div>
         <div class="rtext" aria-live="polite">
-          <div data-for="real"><h3>Likely real</h3><p>AI score below <span class="zr">48%</span>. On our 941 test images, 75% of photos that scored here were real.</p></div>
-          <div data-for="unsure" hidden><h3>Uncertain</h3><p>AI score from <span class="zr">48%</span> to under <span class="za">68%</span>. The model is close to a coin toss in this range, so MazimaCheck tells you so and points you to a reverse image search.</p></div>
-          <div data-for="ai" hidden><h3>Likely AI-generated</h3><p>AI score of <span class="za">68%</span> and above. On our 941 test images, 83% of photos that scored here were AI-generated.</p></div>
+          <div data-for="real"><h3>Likely real</h3><p>AI score below <span class="zr">30%</span>. On our 941 test images, 84% of photos that scored here were real.</p></div>
+          <div data-for="unsure" hidden><h3>Uncertain</h3><p>AI score from <span class="zr">30%</span> to under <span class="za">50%</span>. The model is close to a coin toss in this range, so MazimaCheck tells you so and points you to a reverse image search.</p></div>
+          <div data-for="ai" hidden><h3>Likely AI-generated</h3><p>AI score of <span class="za">50%</span> and above. On our 941 test images, 78% of photos that scored here were AI-generated.</p></div>
         </div>
       </div>
     </section>
@@ -272,18 +272,18 @@
     <table class="zt">
       <thead><tr><th>AI score</th><th>Verdict</th><th>On our 941 test images</th></tr></thead>
       <tbody>
-        <tr><td>below <span class="zr">48%</span></td><td>Likely real</td><td>75% of images here were real</td></tr>
-        <tr><td><span class="zr">48%</span> to under <span class="za">68%</span></td><td>Uncertain</td><td>53% AI and 47% real, close to a coin toss. About 24% of images land here.</td></tr>
-        <tr><td><span class="za">68%</span> and above</td><td>Likely AI-generated</td><td>83% of images here were AI</td></tr>
+        <tr><td>below <span class="zr">30%</span></td><td>Likely real</td><td>84% of images here were real</td></tr>
+        <tr><td><span class="zr">30%</span> to under <span class="za">50%</span></td><td>Uncertain</td><td>48% AI and 52% real, close to a coin toss. About 30% of images land here.</td></tr>
+        <tr><td><span class="za">50%</span> and above</td><td>Likely AI-generated</td><td>78% of images here were AI</td></tr>
       </tbody>
     </table>
-    <p class="small">The model's own decision line is 58%. The uncertain range sits 10 points either side of it, from 48% to 68%. That width is a judgement call: a wider range is more accurate but leaves more photos without an answer.</p>
+    <p class="small">The model's own decision line is 40%. The uncertain range sits 10 points either side of it, from 30% to 50%. The score is the model's own number and is not a probability, but on our test images it tracked how often photos were AI fairly closely. That width is a judgement call: a wider range is more accurate but leaves more photos without an answer.</p>
   </div>
 
   <div class="panel">
     <h2>What happens to a photo</h2>
     <ol>
-      <li>The photo is resized so its shorter side is 384 pixels, the same way the training photos were. Then five 224-pixel samples are cut from it: the centre and the four corners.</li>
+      <li>Five 224-pixel samples are cut from the photo at full sharpness: the centre and the four corners. The photo is never shrunk first, because shrinking erases the fine traces generators leave.</li>
       <li>A ResNet-18 network, pretrained on ImageNet and fine-tuned by us on real and AI images, scores each sample.</li>
       <li>The five scores are averaged into the AI score.</li>
       <li>The suspicion map runs the same network on a grid of samples across the whole photo.</li>
@@ -311,9 +311,9 @@
 <footer class="foot"><div><b>MazimaCheck</b><p>Check it before you share it. Made in Uganda, for anyone who shares photos online.</p></div><nav aria-label="Footer"><a href="#photo">Photo</a><a href="#video">Video</a><a href="#lab">Lab</a><a href="#history">History</a><a href="#about">How it works</a></nav></footer>
 
 <script src="ort/ort.wasm.min.js"></script>
-<script src="engine.js?v=5"></script>
+<script src="engine.js?v=6"></script>
 <script src="faces.js?v=4"></script>
-<script src="app.js?v=16"></script>
+<script src="app.js?v=17"></script>
 <script src="batch.js?v=1"></script>
 </body>
 </html>

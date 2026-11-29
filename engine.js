@@ -1,11 +1,11 @@
 // MazimaCheck engine: everything that touches the model. No page layout code lives here.
-// Preprocessing mirrors training (src/data.py, Run G2): honour the phone rotation flag, RGB, resize so the
-// SHORTER side is 384 pixels, then 224 x 224 crops (centre + 4 corners; small images reflect-padded bottom/right),
-// ImageNet normalisation, and the photo's score is the average of the sigmoid of the five crop logits.
-const SHORT_SIDE = 384, CROP = 224, MEAN = [0.485, 0.456, 0.406], STD = [0.229, 0.224, 0.225];
+// Preprocessing mirrors training (src/data.py): honour the phone rotation flag, RGB, NATIVE-resolution
+// 224 x 224 crops (centre + 4 corners; small images reflect-padded bottom/right), ImageNet normalisation,
+// and the photo's score is the average of the sigmoid of the five crop logits.
+const CROP = 224, MEAN = [0.485, 0.456, 0.406], STD = [0.229, 0.224, 0.225];
 const MAX_MB = 25;
 // Fixed verdict zones. Score = estimated probability the image is AI-generated.
-let REAL_BELOW = 0.48, AI_FROM = 0.68;
+let REAL_BELOW = 0.30, AI_FROM = 0.50;
 let session = null, manifest = null;
 const MODEL_BASE = "model/";
 
@@ -67,17 +67,6 @@ async function decode(file) {
     return await createImageBitmap(file, { imageOrientation: "from-image", colorSpaceConversion: "none", premultiplyAlpha: "none" });
   } catch (e) { return await createImageBitmap(file); }
 }
-// Resize so the shorter side is exactly `side` pixels (training did the same, with bicubic resizing).
-function resizeShort(bmp, side = SHORT_SIDE) {
-  const k = side / Math.min(bmp.width, bmp.height);
-  const w = Math.max(1, Math.round(bmp.width * k)), h = Math.max(1, Math.round(bmp.height * k));
-  if (w === bmp.width && h === bmp.height) return bmp;
-  const c = document.createElement("canvas"); c.width = w; c.height = h;
-  const ctx = c.getContext("2d");
-  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = "high";
-  ctx.drawImage(bmp, 0, 0, w, h);
-  return c;
-}
 function readPixels(bmp, sx, sy, w, h) {
   const c = document.createElement("canvas"); c.width = w; c.height = h;
   const ctx = c.getContext("2d", { willReadFrequently: true });
@@ -122,7 +111,7 @@ function runModel(crops) {
   return enqueue(async () => Array.from((await session.run({ input: toTensor(crops) })).logit.data));
 }
 async function scoreBitmap(bmp) {
-  const logits = await runModel(fiveCrops(resizeShort(bmp)));
+  const logits = await runModel(fiveCrops(bmp));
   return { p: logits.map(sigmoid).reduce((a, b) => a + b, 0) / logits.length, logits };
 }
 
@@ -132,16 +121,17 @@ async function analyseFile(file, keep = false) {
   const W = bmp.width, H = bmp.height;
   const { p, logits } = await scoreBitmap(bmp);
   const notes = [];
-  if (Math.min(W, H) < 300) notes.push(`This image is small (${W} x ${H}). It is enlarged before it is checked, so the result is less reliable.`);
+  if (Math.min(W, H) < CROP) notes.push(`This image is small (${W} x ${H}). The model reads 224 x 224 pixel samples, so the result is less reliable.`);
   if (/\.jpe?g$/i.test(file.name || "") && file.size / (W * H) < 0.25)
     notes.push("This image looks heavily compressed, as happens on WhatsApp. Compression can hide the traces the model looks for.");
+  if (W * H > 6e6) notes.push("This is a large photo. The five samples cover a very small part of it, so open the suspicion map for a wider look.");
   const label = verdictFor(p);
   if (label === "uncertain") notes.push(`The score sits between ${pct(REAL_BELOW)} and ${pct(AI_FROM)}. On our test images the model was close to a coin toss in this range, so do not rely on it.`);
   if (!keep && bmp.close) bmp.close();
   return { p, logits, label, notes, width: W, height: H, threshold: manifest.threshold, bmp: keep ? bmp : null };
 }
 
-// ---- suspicion map: the same model on a grid of samples (taken after the same resize) spread over the whole photo -----
+// ---- suspicion map: the same model on a grid of native-resolution samples spread over the whole photo -----
 // Each tile is coloured by ONE 224-pixel sample cut from its centre. It shows where the model's own scores are
 // high. It is not a proof of editing, and the verdict above still comes from the five standard samples.
 function gridPlan(W, H, maxTiles = 24) {
@@ -151,8 +141,7 @@ function gridPlan(W, H, maxTiles = 24) {
   rows = Math.max(1, Math.min(rows, Math.floor(H / CROP)));
   return { cols, rows };
 }
-async function suspicionMap(src, onProgress, maxTiles = 24) {
-  const bmp = resizeShort(src);
+async function suspicionMap(bmp, onProgress, maxTiles = 24) {
   const W = bmp.width, H = bmp.height;
   if (W < CROP || H < CROP) return null;
   const { cols, rows } = gridPlan(W, H, maxTiles);
