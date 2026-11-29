@@ -4,7 +4,7 @@ const VTEXT = { "real": "Likely real", "AI-generated": "Likely AI-generated", "u
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
 const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 let current = null;            // the photo on the desk: { file, bmp, result, map }
-let modelReady = null;
+let modelReady = null, modelFailed = false;
 
 /* ---------------- views ---------------- */
 function show(view) {
@@ -19,6 +19,8 @@ document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("cli
 
 /* ---------------- model state ---------------- */
 function startModel() {
+  modelFailed = false;
+  $("modelstate").textContent = "Starting the model";
   modelReady = loadModel((frac, fromDevice) => {
     $("statefill").style.width = Math.round(100 * frac) + "%";
     $("modelstate").textContent = fromDevice ? "Opening the saved model" : `Downloading the model, ${Math.round(100 * frac)}%`;
@@ -33,9 +35,10 @@ function startModel() {
   });
   modelReady.catch((e) => {
     console.error(e);
+    modelFailed = true;
     $("modelstate").textContent = e.message === "offline-no-model"
       ? "You are offline and the model has not been saved yet. Connect once to download it."
-      : "The model could not be loaded. Refresh the page to try again.";
+      : "The model could not be loaded: " + (e.message || "unknown error") + " It will be tried again with your next photo.";
   });
 }
 
@@ -50,6 +53,12 @@ function drawGauge() {
   $("ticks").innerHTML = h;
 }
 
+/* A failed load is restarted for the next photo, so one dropped connection never leaves the app stuck. */
+function ensureModel() {
+  if (modelFailed) startModel();
+  return modelReady;
+}
+
 /* ---------------- photo ---------------- */
 function photoError(msg) { $("error").textContent = msg; $("error").hidden = false; $("droptext").textContent = "You can also drop a photo here or paste one."; }
 
@@ -59,9 +68,10 @@ async function onPhoto(file) {
   if (!/^image\//.test(file.type) && !/\.(jpe?g|png|webp|bmp|gif)$/i.test(file.name || "")) return photoError("That file is not a picture. Choose a JPG, PNG or WebP photo.");
   if (file.size > MAX_MB * 1024 * 1024) return photoError(`That photo is larger than ${MAX_MB} MB. Choose a smaller copy.`);
   show("photo");
-  $("droptext").textContent = "Checking the photo";
+  $("droptext").textContent = session ? "Checking the photo" : "Your photo is waiting for the model to finish loading. It will be checked automatically.";
   try {
-    await modelReady;
+    await ensureModel();
+    $("droptext").textContent = "Checking the photo";
     const result = await analyseFile(file, true);
     const faces = await detectFaces(result.bmp).catch((e) => { console.warn(e); return []; });
     await scoreFaces(result.bmp, faces);
@@ -72,7 +82,7 @@ async function onPhoto(file) {
     saveHistory({ kind: "photo", name: current.name, p: result.p, verdict: result.label, w: result.width, h: result.height, thumb: thumbOf(result.bmp) });
   } catch (e) {
     console.error(e);
-    photoError(session ? "That photo could not be read. Try saving it again as JPG or PNG." : "The model is not ready yet. Wait for the bar to finish, then choose the photo again.");
+    photoError(session ? "That photo could not be read. Try saving it again as JPG or PNG." : "The model could not be loaded on this connection. Check the signal and choose the photo again; the download restarts and continues.");
   }
 }
 
@@ -272,7 +282,7 @@ async function onVideo(file) {
   $("vwork").hidden = false; $("vframes").innerHTML = ""; vPoints = []; drawChart();
   $("vverdictbox").className = "verdict"; $("vverdict").textContent = "Checking frames"; $("vscore").textContent = ""; $("vvwhy").textContent = "";
   try {
-    await modelReady;
+    await ensureModel();
     await new Promise((res, rej) => { if (video.readyState >= 1) return res(); video.onloadedmetadata = res; video.onerror = () => rej(new Error("unreadable")); });
     const dur = video.duration;
     if (!isFinite(dur) || dur <= 0 || !video.videoWidth) throw new Error("unreadable");

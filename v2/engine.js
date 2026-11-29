@@ -24,25 +24,36 @@ async function loadModel(onProgress) {
   if (!mres) throw new Error("offline-no-model");
   manifest = await mres.json();
   const tag = "?v=" + manifest.run + "-" + manifest.bytes;             // a new model gets a new key
-  const bufs = []; let got = 0, fromDevice = true;
+  const all = new Uint8Array(manifest.bytes); let got = 0, fromDevice = true;   // one buffer: keeps peak memory low on phones
   for (const p of manifest.parts) {
     const url = new URL(MODEL_BASE + p, document.baseURI).href + tag;
     let r = store ? await store.match(url) : null;
-    if (!r) {
+    let b;
+    if (r) b = new Uint8Array(await r.arrayBuffer());
+    else {
       fromDevice = false;
-      r = await fetch(url);
-      if (!r.ok) throw new Error("Could not download " + p);
-      if (store) store.put(url, r.clone()).catch(() => {});
+      for (let attempt = 1; ; attempt++) {                              // a dropped connection should not end the load
+        try {
+          r = await fetch(url);
+          if (!r.ok) throw new Error("Could not download " + p);
+          const copy = store ? r.clone() : null;
+          b = new Uint8Array(await r.arrayBuffer());
+          if (copy) store.put(url, copy).catch(() => {});
+          break;
+        } catch (e) {
+          if (attempt >= 4) throw new Error("Download interrupted at " + p + ". Check the connection and try again.");
+          await new Promise((res) => setTimeout(res, 800 * attempt));
+        }
+      }
     }
-    const b = new Uint8Array(await r.arrayBuffer());
-    bufs.push(b); got += b.length;
+    if (got + b.length > all.length) throw new Error("The saved model does not match its manifest");
+    all.set(b, got); got += b.length;
     onProgress && onProgress(got / manifest.bytes, fromDevice);
   }
+  if (got !== all.length) throw new Error("The model download was incomplete");
   if (store) {                                                          // drop parts of older models
     for (const k of await store.keys()) if (k.url.includes("model.onnx") && !k.url.endsWith(tag)) store.delete(k);
   }
-  const all = new Uint8Array(got); let o = 0;
-  for (const b of bufs) { all.set(b, o); o += b.length; }
   ort.env.wasm.wasmPaths = new URL("../ort/", document.baseURI).href;
   ort.env.wasm.numThreads = 1;
   session = await ort.InferenceSession.create(all, { executionProviders: ["wasm"] });
