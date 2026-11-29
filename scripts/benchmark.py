@@ -32,7 +32,7 @@ def main():
     socketserver.TCPServer.allow_reuse_address = True
     srv = socketserver.TCPServer(("127.0.0.1", 0), functools.partial(Quiet, directory=str(ROOT)))
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    url = f"http://127.0.0.1:{srv.server_address[1]}/v2/"
+    url = f"http://127.0.0.1:{srv.server_address[1]}/"
     tmp = ROOT / "docs" / "_bench"; tmp.mkdir(parents=True, exist_ok=True)
     sizes = {"640x480": (640, 480), "1600x1200": (1600, 1200), "4000x3000 (phone camera)": (4000, 3000)}
     out = {"machine": {"cpu_cores": __import__("os").cpu_count(), "platform": platform.platform(), "note": "headless Chrome, single-threaded WebAssembly"}, "photo": {}}
@@ -57,7 +57,7 @@ def main():
         b.close()
     out["download"] = {
         "photo_model_mb": round(sum(q.stat().st_size for q in (ROOT / "model").glob("model.onnx.part*")) / 1e6, 1),
-        "face_models_mb": round(sum(q.stat().st_size for q in (ROOT / "v2" / "faces").glob("*")) / 1e6, 1),
+        "face_models_mb": round(sum(q.stat().st_size for q in (ROOT / "faces").glob("*")) / 1e6, 1),
         "runtime_mb": round(sum(q.stat().st_size for q in (ROOT / "ort").glob("*")) / 1e6, 1),
     }
     for q in tmp.glob("*"): q.unlink()

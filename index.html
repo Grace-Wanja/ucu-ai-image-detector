@@ -2,136 +2,318 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>MazimaCheck | Is this photo real or AI-generated?</title>
-<meta name="description" content="Check whether a photo was made by AI. The check runs inside your browser, so your photo never leaves your device.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>MazimaCheck</title>
+<meta name="description" content="Check a photo or video before you trust it. Everything runs on your device.">
+<meta name="theme-color" content="#071B2B">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=5">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css?v=12">
 </head>
 <body>
+<a class="skip" href="#main">Skip to the app</a>
+
 <header class="top">
-  <a class="mark" href="./" aria-label="MazimaCheck home"><span class="dot"></span>MazimaCheck</a>
-  <nav class="topnav"><a class="toplink" href="#zones">Reading the score</a><a class="toplink" href="#batch">Batch test</a><a class="toplink" href="#limits">Limits</a></nav>
+  <a class="brand" href="#photo"><i class="dot"></i>MazimaCheck</a>
+  <nav aria-label="Sections">
+  <div class="tabs" role="tablist">
+    <button role="tab" data-view="photo" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4 4 3 3-2 4 3"/></svg><span>Photo</span></button>
+    <button role="tab" data-view="video" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/></svg><span>Video</span></button>
+    <button role="tab" data-view="lab" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v6l-5 9a2 2 0 0 0 2 3h12a2 2 0 0 0 2-3l-5-9V3"/><path d="M8 3h8M7 15h10"/></svg><span>Lab</span></button>
+    <button role="tab" data-view="history" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>History</span></button>
+    <button role="tab" data-view="about" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg><span>About</span></button>
+  </div>
+  </nav>
+  <div class="topright">
+    <div class="chip"><p id="modelstate" class="state" role="status">Getting the model ready</p><div class="statebar"><div id="statefill"></div></div></div>
+    <button id="install" class="pill gold" hidden>Install app</button>
+  </div>
 </header>
 
-<main>
-  <div id="testbanner" class="banner" hidden><strong>Test version.</strong> This model is not trained, so the answers mean nothing. It only proves the website works.</div>
+<main id="main">
 
-  <section class="hero">
-    <div class="pitch">
-      <h1>Is that photo real?</h1>
-      <p class="lead">AI can now make a convincing photo in seconds. Drop in a picture and MazimaCheck tells you whether it looks AI-generated, and how sure it is.</p>
-      <p class="privacy">
-        <svg viewBox="0 0 20 20" width="18" height="18" aria-hidden="true"><path d="M6 9V6.5a4 4 0 0 1 8 0V9M4.5 9h11v8h-11z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>
-        Your photo never leaves your phone or computer. The check runs inside your browser.
-      </p>
+<!-- ============================== PHOTO ============================== -->
+<section id="v-photo" class="view">
+  <div id="p-empty">
+   <div class="hband hero">
+    <div class="herotext">
+      <p class="badge"><i></i>Runs on your device. Your photo is never uploaded.</p>
+      <h1>Is that photo <span class="mark">real?</span></h1>
+      <p class="lede">AI can now make a convincing photo in seconds. Drop in a picture and MazimaCheck tells you how likely it is to be AI-generated, where its suspicion is highest, and how sure it is.</p>
     </div>
-
-    <div class="stage">
-      <section id="loader" class="frame loading">
-        <i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i>
-        <div class="loadbody">
-          <p id="loadtext">Getting MazimaCheck ready. The first visit downloads the model (about 94 MB), so use Wi-Fi if you can.</p>
-          <div class="bar"><div id="loadbar"></div></div>
+    <div id="drop" class="frame drop">
+      <i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i>
+      <div class="dropinner">
+        <div class="dropbtns">
+          <label class="pill gold">Choose a photo<input id="file" type="file" accept="image/*" hidden></label>
         </div>
-      </section>
-
-      <section id="app" hidden>
-        <div class="frame">
-          <i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i>
-          <img id="preview" alt="The photo you chose" hidden>
-          <label id="drop" for="file">
-            <span id="droptext">Choose a photo, or drop one here</span>
-            <input id="file" type="file" accept="image/*">
-          </label>
-        </div>
-
+        <p class="hint" id="droptext">You can also drop a photo here or paste one.</p>
         <p id="error" class="error" role="alert" hidden></p>
-
-        <div id="result" aria-live="polite" hidden>
-          <h2 id="verdict"></h2>
-          <p id="prob"></p>
-          <div class="meter" aria-hidden="true"><i id="zreal" class="seg real"></i><i id="zunsure" class="seg unsure"></i><i id="zai" class="seg ai"></i><span id="pin"></span></div>
-          <div class="ticks" aria-hidden="true"><span id="tick1"></span><span id="tick2"></span></div>
-          <p class="scale"><span>Likely real</span><span>Uncertain</span><span>Likely AI</span></p>
-          <ul id="notes"></ul>
-        </div>
-      </section>
+      </div>
     </div>
-  </section>
+   </div>
+        <section class="how" aria-labelledby="howh">
+      <h2 id="howh" class="shout">Everything it checks</h2>
+      <p class="sub">Pick one to try it.</p>
+      <div class="cards">
+        <button type="button" class="card" data-go="pick">
+          <svg class="art a-samples" viewBox="0 0 160 100" aria-hidden="true"><rect width="160" height="100" rx="8" fill="#DCEBDD"/><rect x="22" y="12" width="116" height="76" rx="4" fill="#fff" stroke="#B3CDB8"/><g fill="none" stroke="#0E7A2B" stroke-width="2.5"><rect x="26" y="16" width="26" height="26"/><rect x="108" y="16" width="26" height="26"/><rect x="67" y="37" width="26" height="26"/><rect x="26" y="58" width="26" height="26"/><rect x="108" y="58" width="26" height="26"/></g></svg>
+          <h3>AI photo check</h3>
+          <p>Five full-sharpness samples of your photo are scored, giving one clear verdict: likely real, uncertain, or likely AI.</p>
+          <span class="go">Check a photo</span>
+        </button>
+        <button type="button" class="card" data-go="pick">
+          <svg class="art a-map" viewBox="0 0 160 100" aria-hidden="true"><rect width="160" height="100" rx="8" fill="#DCEBDD"/><g><rect class="t0" x="14" y="12" width="15" height="13" rx="2" fill="#0E7A2B"/><rect class="t1" x="31" y="12" width="15" height="13" rx="2" fill="#91C73D"/><rect class="t2" x="48" y="12" width="15" height="13" rx="2" fill="#E9B449"/><rect class="t3" x="65" y="12" width="15" height="13" rx="2" fill="#0E7A2B"/><rect class="t0" x="82" y="12" width="15" height="13" rx="2" fill="#91C73D"/><rect class="t1" x="99" y="12" width="15" height="13" rx="2" fill="#E9B449"/><rect class="t2" x="116" y="12" width="15" height="13" rx="2" fill="#0E7A2B"/><rect class="t3" x="133" y="12" width="15" height="13" rx="2" fill="#91C73D"/><rect class="t3" x="14" y="27" width="15" height="13" rx="2" fill="#E9B449"/><rect class="t0" x="31" y="27" width="15" height="13" rx="2" fill="#0E7A2B"/><rect class="t1" x="48" y="27" width="15" height="13" rx="2" fill="#E9B449"/><rect class="t2" x="65" y="27" width="15" height="13" rx="2" fill="#E9B449"/><rect class="t3" x="82" y="27" width="15" height="13" rx="2" fill="#0E7A2B"/><rect class="t0" x="99" y="27" width="15" height="13" rx="2" fill="#E9B449"/><rect class="t1" x="116" y="27" width="15" height="13" rx="2" fill="#E9B449"/><rect class="t2" x="133" y="27" width="15" height="13" rx="2" fill="#0E7A2B"/><rect class="t2" x="14" y="42" width="15" height="13" rx="2" fill="#0E7A2B"/><rect class="t3" x="31" y="42" width="15" height="13" rx="2" fill="#E9B449"/><rect class="t0" x="48" y="42" width="15" height="13" rx="2" fill="#C4161C"/><rect class="t1" x="65" y="42" width="15" height="13" rx="2" fill="#0E7A2B"/><rect class="t2" x="82" y="42" width="15" height="13" rx="2" fill="#E9B449"/><rect class="t3" x="99" y="42" width="15" height="13" rx="2" fill="#C4161C"/><rect class="t0" x="116" y="42" width="15" height="13" rx="2" fill="#0E7A2B"/><rect class="t1" x="133" y="42" width="15" height="13" rx="2" fill="#E9B449"/><rect class="t1" x="14" y="57" width="15" height="13" rx="2" fill="#E9B449"/><rect class="t2" x="31" y="57" width="15" height="13" rx="2" fill="#C4161C"/><rect class="t3" x="48" y="57" width="15" height="13" rx="2" fill="#0E7A2B"/><rect class="t0" x="65" y="57" width="15" height="13" rx="2" fill="#E9B449"/><rect class="t1" x="82" y="57" width="15" height="13" rx="2" fill="#C4161C"/><rect class="t2" x="99" y="57" width="15" height="13" rx="2" fill="#0E7A2B"/><rect class="t3" x="116" y="57" width="15" height="13" rx="2" fill="#E9B449"/><rect class="t0" x="133" y="57" width="15" height="13" rx="2" fill="#C4161C"/><rect class="t0" x="14" y="72" width="15" height="13" rx="2" fill="#0E7A2B"/><rect class="t1" x="31" y="72" width="15" height="13" rx="2" fill="#E9B449"/><rect class="t2" x="48" y="72" width="15" height="13" rx="2" fill="#0E7A2B"/><rect class="t3" x="65" y="72" width="15" height="13" rx="2" fill="#0E7A2B"/><rect class="t0" x="82" y="72" width="15" height="13" rx="2" fill="#E9B449"/><rect class="t1" x="99" y="72" width="15" height="13" rx="2" fill="#0E7A2B"/><rect class="t2" x="116" y="72" width="15" height="13" rx="2" fill="#0E7A2B"/><rect class="t3" x="133" y="72" width="15" height="13" rx="2" fill="#E9B449"/></g></svg>
+          <h3>Suspicion map</h3>
+          <p>See which parts of the photo push the score up, tile by tile.</p>
+          <span class="go">Try it on a photo</span>
+        </button>
+        <button type="button" class="card" data-go="pick">
+          <svg class="art a-face" viewBox="0 0 160 100" aria-hidden="true"><rect width="160" height="100" rx="8" fill="#DCEBDD"/><g fill="#B3CDB8"><circle cx="58" cy="50" r="19"/><circle cx="108" cy="46" r="15"/></g><g fill="#0B0F1F"><circle cx="51" cy="47" r="2.5"/><circle cx="65" cy="47" r="2.5"/><circle cx="102" cy="43" r="2.2"/><circle cx="114" cy="43" r="2.2"/></g><g fill="none" stroke-width="3"><rect class="bx" x="34" y="26" width="48" height="48" stroke="#0E7A2B" pathLength="100"/><rect class="bx b2" x="88" y="30" width="40" height="40" stroke="#C98A12" pathLength="100"/></g></svg>
+          <h3>Face finder</h3>
+          <p>Every face is boxed on the photo and gets its own check for face-swap patterns.</p>
+          <span class="go">Find faces in a photo</span>
+        </button>
+        <a class="card" href="#video">
+          <svg class="art a-video" viewBox="0 0 160 100" aria-hidden="true"><rect width="160" height="100" rx="8" fill="#DCEBDD"/><path d="M14 70 L36 62 L58 66 L80 40 L102 48 L124 26 L146 34" fill="none" stroke="#0E7A2B" stroke-width="3" stroke-linejoin="round"/><path d="M14 84h132" stroke="#B3CDB8" stroke-width="2"/><g class="head"><path d="M0 14v72" stroke="#C98A12" stroke-width="2.5"/><circle cy="14" r="5" fill="#C98A12"/></g></svg>
+          <h3>Video timeline</h3>
+          <p>Frames are pulled from a clip and scored, so you can see where the score rises and jump straight there.</p>
+          <span class="go">Check a video</span>
+        </a>
+        <a class="card" href="#lab">
+          <svg class="art a-stress" viewBox="0 0 160 100" aria-hidden="true"><rect width="160" height="100" rx="8" fill="#DCEBDD"/><g fill="#fff" stroke="#0E7A2B" stroke-width="2.5"><rect class="s1" x="12" y="22" width="44" height="56"/><rect class="s2" x="62" y="30" width="36" height="46"/><rect class="s3" x="104" y="38" width="28" height="36"/><rect class="s4" x="138" y="46" width="14" height="26"/></g></svg>
+          <h3>Chat-app stress test</h3>
+          <p>Shrink and compress a photo the way messaging apps do, and watch whether the verdict holds.</p>
+          <span class="go">Open the Lab</span>
+        </a>
+        <a class="card" href="#about">
+          <svg class="art a-priv" viewBox="0 0 160 100" aria-hidden="true"><rect width="160" height="100" rx="8" fill="#DCEBDD"/><rect x="58" y="12" width="44" height="76" rx="7" fill="#fff" stroke="#0E7A2B" stroke-width="2.5"/><path class="tick" d="M68 50l9 9 16-18" fill="none" stroke="#C98A12" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" pathLength="100"/><g class="waves" fill="none" stroke="#B3CDB8" stroke-width="2.5" stroke-linecap="round"><path d="M40 36q-8 14 0 28"/><path d="M120 36q8 14 0 28"/></g></svg>
+          <h3>Private, and works offline</h3>
+          <p>Photos never leave your device. Your past checks are kept on it too, and the app runs without internet after the first load.</p>
+          <span class="go">How it works</span>
+        </a>
+      </div>
+    </section>
 
-  <section class="how" aria-labelledby="how-h">
-    <h2 id="how-h">How it works</h2>
-    <ol>
-      <li><strong>Choose a photo.</strong> JPEG, PNG or WebP, up to 25 MB.</li>
-      <li><strong>MazimaCheck looks at it.</strong> A trained model scans five patches of the picture for the faint patterns AI tools leave behind.</li>
-      <li><strong>You get a verdict.</strong> The AI score decides it: under <span class="zr"></span> is likely real, <span class="zr"></span> up to <span class="za"></span> is uncertain, <span class="za"></span> and above is likely AI-generated.</li>
-    </ol>
-  </section>
 
-  <section class="zones" id="zones" aria-labelledby="zones-h">
-    <h2 id="zones-h">Reading the score</h2>
-    <p>Every photo gets an <strong>AI score</strong> from 0% to 100%: the model's estimated chance that the photo is AI-generated. The verdict follows fixed cut-offs, so the same score always gives the same verdict.</p>
-    <table class="zt">
-      <thead><tr><th>AI score</th><th>Verdict</th><th>How often it was right on our 941 test photos</th></tr></thead>
-      <tbody>
-        <tr class="real"><td>below <span class="zr"></span></td><td>Likely real</td><td>79% of photos scoring here were real</td></tr>
-        <tr class="unsure"><td><span class="zr"></span> to under <span class="za"></span></td><td>Uncertain</td><td>Close to a coin toss: 62% were AI and 38% real. About 35% of photos land here.</td></tr>
-        <tr class="ai"><td><span class="za"></span> and above</td><td>Likely AI-generated</td><td>81% of photos scoring here were AI</td></tr>
-      </tbody>
-    </table>
-    <p class="fine">How we chose the cut-offs: the model's own best-guess line is 55% (picked on the validation photos during training). We placed the uncertain zone 10 points either side of it (45% and 65%). That width is a judgement call, a round number that gave about 80% correct answers outside the zone on the validation photos; the table above then checks it on the test photos. A wider zone would be more accurate but would leave nearly half of all photos uncertain. On photos taken from Reddit the same cut-offs were right 77% and 76% of the time, so expect somewhat less on social-media pictures.</p>
-  </section>
 
-  <section class="batch" id="batch" aria-labelledby="batch-h" hidden>
-    <h2 id="batch-h">Batch test</h2>
-    <p>For evaluators: check a whole set of photos automatically. Choose a folder (or many files), press Start, and MazimaCheck scores every image and draws the confusion matrix. Your photos still stay on your device.</p>
-    <p class="fine">Labels are read from a <code>labels.csv</code> (columns <code>filename,label</code>, optional <code>role,generator,p_fake</code>) or from folders named <code>real</code> and <code>ai</code>. To use the same test set as our training notebook, run the export cell in the notebook and choose the folder it makes.</p>
-    <div class="bpick">
-      <label class="btn">Choose a folder<input id="bfolder" type="file" webkitdirectory multiple hidden></label>
-      <label class="btn alt">Or choose files (add labels.csv too)<input id="bfiles" type="file" multiple accept="image/*,.csv" hidden></label>
+
+  </div>
+
+  <div id="p-result" class="desk" hidden>
+    <div class="tray">
+      <div class="stage frame" id="stage"><i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i>
+        <img id="preview" alt="The photo you chose">
+        <canvas id="mapcanvas" aria-hidden="true"></canvas>
+        <canvas id="facecanvas" aria-hidden="true"></canvas>
+      </div>
+      <div class="gauge" aria-hidden="true">
+        <div class="band"><i id="zreal">Likely real</i><i id="zunsure">Uncertain</i><i id="zai">Likely AI</i><b id="pin"><u id="pinval"></u></b></div>
+        <div class="ticks" id="ticks"></div>
+        <div class="ends"><span>0%</span><span>100% AI score</span></div>
+      </div>
+      <div class="traybar">
+        <button id="mapbtn" class="pill line">Show the suspicion map</button>
+        <label class="pill line">Check another photo<input id="file2" type="file" accept="image/*" hidden></label>
+        <span id="mapstate" class="hint" role="status"></span>
+      </div>
+      <p id="maplegend" class="hint" hidden>Each tile is coloured by one 224-pixel sample cut from its centre (the small outlined square). Red tiles are where the model's score is highest. This shows the model's own readings. It is not proof that a part was edited.</p>
     </div>
-    <p id="bfound" class="fine" hidden></p>
+
+    <div class="readings">
+      <div class="verdict" id="verdictbox">
+        <p class="vlabel" id="verdict"></p>
+        <p class="vscore"><span id="score"></span> AI score</p>
+        <p class="hint" id="timing"></p>
+        <p class="vwhy" id="vwhy"></p>
+      </div>
+      <p class="means" id="vmeans"></p>
+      <ul id="notes" class="notes"></ul>
+
+      <h2>Faces</h2>
+      <p id="facetext" class="small"></p>
+      <div id="facelist" class="faces"></div>
+
+      <h2>What the file says</h2>
+      <dl id="facts" class="facts"></dl>
+
+      <h2>Has it been online before?</h2>
+      <p class="small">A reverse image search can show whether this photo already exists, and where it first appeared. These open in a new tab, and you choose the photo again there.</p>
+      <div class="links"><a class="pill line" href="https://lens.google.com/" target="_blank" rel="noopener">Google Lens</a><a class="pill line" href="https://tineye.com/" target="_blank" rel="noopener">TinEye</a><a class="pill line" href="https://www.bing.com/visualsearch" target="_blank" rel="noopener">Bing Visual Search</a></div>
+
+      <h2>Stress test</h2>
+      <p class="small">See whether the verdict survives being shrunk and compressed the way chat apps do.</p>
+      <button id="tolab" class="pill line">Open this photo in the Lab</button>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== VIDEO ============================== -->
+<section id="v-video" class="view" hidden>
+  <div class="hband">
+  <h1>Check a <span class="mark">video</span></h1>
+  <p class="lede">MazimaCheck pulls still frames from the clip, scores each one, and draws the score across time so you can see where it rises.</p>
+  </div>
+  <p class="caution">Each frame is scored by the photo model, and faces are checked separately. Video compression weakens the signal, so use the timeline to find moments worth a closer look.</p>
+  <div class="dropbtns">
+    <label class="pill gold">Choose a video<input id="vfile" type="file" accept="video/*" hidden></label>
+    <label class="inline">Frames to check <select id="vcount"><option>8</option><option selected>16</option><option>32</option></select></label>
+  </div>
+  <p id="verror" class="error" role="alert" hidden></p>
+  <div id="vwork" hidden>
+    <div class="desk">
+      <div class="tray">
+        <video id="vplayer" controls playsinline muted></video>
+        <div class="traybar"><span id="vstate" class="hint" role="status"></span><button id="vstop" class="pill line" hidden>Stop</button></div>
+      </div>
+      <div class="readings">
+        <div class="verdict" id="vverdictbox"><p class="vlabel" id="vverdict">Checking frames</p><p class="vscore"><span id="vscore"></span></p><p class="vwhy" id="vvwhy"></p></div>
+        <h2>Score across the clip</h2>
+        <canvas id="vchart" width="640" height="220" role="img" aria-label="AI score for each checked frame"></canvas>
+        <p class="small">Tap a point to jump the video to that moment.</p>
+        <div id="vframes" class="frames"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============================== LAB ============================== -->
+<section id="v-lab" class="view" hidden>
+  <div class="hband">
+  <h1>The <span class="mark">lab</span></h1>
+  <p class="lede">Two tests for anyone who wants to see how far the detector can be trusted.</p>
+  </div>
+
+  <div class="panel">
+    <h2>Chat-app stress test</h2>
+    <p>Chat apps shrink and re-compress photos. This test re-saves your photo at four strengths and scores each copy beside the original, so you can watch the verdict move. The settings are our approximation of what chat apps do, not their exact recipe.</p>
+    <p id="labneed" class="hint">Check a photo in the Photo tab first, then come back here.</p>
+    <div id="labgo" hidden>
+      <button id="labrun" class="pill gold">Run the stress test on the current photo</button>
+      <span id="labstate" class="hint" role="status"></span>
+      <div id="labout" class="steps"></div>
+      <p id="labsum" class="small"></p>
+    </div>
+  </div>
+
+  <div class="panel" id="batch">
+    <h2>Batch test</h2>
+    <p>For evaluators: score a whole set of photos automatically and get the confusion matrix. Labels are read from a <code>labels.csv</code> (columns <code>filename,label</code>, optional <code>role,generator,p_fake</code>) or from folders named <code>real</code> and <code>ai</code>.</p>
+    <div class="dropbtns">
+      <label class="pill line">Choose a folder<input id="bfolder" type="file" webkitdirectory multiple hidden></label>
+      <label class="pill line">Or choose files, with labels.csv<input id="bfiles" type="file" multiple accept="image/*,.csv" hidden></label>
+    </div>
+    <p id="bfound" class="hint" hidden></p>
     <div class="brow">
-      <label>Check at most <input id="blimit" type="number" min="1" value="1"> images (a random but repeatable sample if fewer than the total)</label>
-      <button id="brun" class="btn go" disabled>Start</button>
-      <button id="bstop" class="btn alt" hidden>Stop</button>
+      <label>Check at most <input id="blimit" type="number" min="1" value="1"> images</label>
+      <button id="brun" class="pill gold" disabled>Start</button>
+      <button id="bstop" class="pill line" hidden>Stop</button>
     </div>
-    <div id="bprog" hidden><div class="bar"><div id="bbar"></div></div><p id="btext" class="fine"></p></div>
+    <div id="bprog" hidden><div class="bar"><div id="bbar"></div></div><p id="btext" class="hint"></p></div>
     <div id="bresults" hidden>
       <div id="bsum" class="sumrow"></div>
       <div id="bcm" class="cmwrap">
-        <div><h3>Confusion matrix at the 0.55 decision line</h3><p class="fine">Two answers only, so it can be compared with the notebook.</p><div id="cm2"></div></div>
-        <div><h3>What users see: three verdicts</h3><p class="fine">Green cells are right answers, orange cells are mistakes. The middle column is "Uncertain".</p><div id="cm3"></div></div>
+        <div><h3>Confusion matrix at the 0.55 decision line</h3><p class="small">Two answers only, so it can be compared with the notebook.</p><div id="cm2"></div></div>
+        <div><h3>What users see: three verdicts</h3><p class="small">The middle column is "Uncertain".</p><div id="cm3"></div></div>
       </div>
       <div id="bgroups"></div>
-      <p id="bparity" class="fine" hidden></p>
-      <p id="bunread" class="fine" hidden></p>
-      <div class="brow"><label><input id="bwrong" type="checkbox"> Show only wrong or uncertain rows</label><button id="bdl" class="btn alt">Download all results (CSV)</button></div>
+      <p id="bparity" class="small" hidden></p>
+      <p id="bunread" class="small" hidden></p>
+      <div class="brow"><label><input id="bwrong" type="checkbox"> Show only wrong or uncertain rows</label><button id="bdl" class="pill line">Download all results (CSV)</button></div>
       <div class="tablewrap"><table id="btable" class="rt"></table></div>
-      <p id="bmore" class="fine"></p>
+      <p id="bmore" class="small"></p>
     </div>
-  </section>
+  </div>
+</section>
 
-  <section class="limits" id="limits" aria-labelledby="limits-h">
-    <h2 id="limits-h">How far to trust it</h2>
-    <p>MazimaCheck is a screening aid, not proof. It can be wrong, including when it sounds sure, so check anything important with a second source.</p>
+<!-- ============================== HISTORY ============================== -->
+<section id="v-history" class="view" hidden>
+  <div class="hband">
+  <h1>Your <span class="mark">history</span></h1>
+  <p class="lede">Checks you have run on this device. Nothing here is sent anywhere, and only a small thumbnail is kept.</p>
+  </div>
+  <div class="brow"><button id="hexport" class="pill line">Download as CSV</button><button id="hclear" class="pill line danger">Clear history</button></div>
+  <p id="hempty" class="hint">No checks yet. Your first photo or video check will appear here.</p>
+  <div id="hlist" class="hlist"></div>
+</section>
+
+<!-- ============================== ABOUT ============================== -->
+<section id="v-about" class="view" hidden>
+  <div class="hband">
+  <h1>How it <span class="mark">works</span></h1>
+  <p class="lede">MazimaCheck helps you check photos and videos before you share or believe them. Here is how it reaches a verdict and how to read one.</p>
+  </div>
+
+    <section class="read panelwrap" aria-labelledby="readh">
+      <h2 id="readh" class="shout small-shout">How to read a verdict</h2>
+      <p class="sub">Tap a zone on the scale.</p>
+      <div class="reader">
+        <div class="rband" role="tablist" aria-label="Verdict zones">
+          <button role="tab" class="z zr1" data-z="real" aria-selected="true">Likely real</button>
+          <button role="tab" class="z zu1" data-z="unsure" aria-selected="false">Uncertain</button>
+          <button role="tab" class="z za1" data-z="ai" aria-selected="false">Likely AI</button>
+          <i id="rpin"></i>
+        </div>
+        <div class="rtext" aria-live="polite">
+          <div data-for="real"><h3>Likely real</h3><p>AI score below <span class="zr">45%</span>. On our 941 test images, 79% of photos that scored here were real.</p></div>
+          <div data-for="unsure" hidden><h3>Uncertain</h3><p>AI score from <span class="zr">45%</span> to under <span class="za">65%</span>. The model is close to a coin toss in this range, so MazimaCheck tells you so and points you to a reverse image search.</p></div>
+          <div data-for="ai" hidden><h3>Likely AI-generated</h3><p>AI score of <span class="za">65%</span> and above. On our 941 test images, 81% of photos that scored here were AI-generated.</p></div>
+        </div>
+      </div>
+    </section>
+
+
+  <div class="panel">
+    <h2>Reading the score</h2>
+    <table class="zt">
+      <thead><tr><th>AI score</th><th>Verdict</th><th>On our 941 test images</th></tr></thead>
+      <tbody>
+        <tr><td>below <span class="zr">45%</span></td><td>Likely real</td><td>79% of images here were real</td></tr>
+        <tr><td><span class="zr">45%</span> to under <span class="za">65%</span></td><td>Uncertain</td><td>62% AI and 38% real, close to a coin toss. About 35% of images land here.</td></tr>
+        <tr><td><span class="za">65%</span> and above</td><td>Likely AI-generated</td><td>81% of images here were AI</td></tr>
+      </tbody>
+    </table>
+    <p class="small">The model's own decision line is 55%. The uncertain range sits 10 points either side of it. That width is a judgement call: a wider range is more accurate but leaves almost half of all photos without an answer.</p>
+  </div>
+
+  <div class="panel">
+    <h2>What happens to a photo</h2>
+    <ol>
+      <li>Five 224-pixel samples are cut from the photo at full sharpness: the centre and the four corners. The photo is never shrunk first, because shrinking erases the fine traces generators leave.</li>
+      <li>A ResNet-50 network, pretrained on ImageNet and fine-tuned by us on real and AI images, scores each sample.</li>
+      <li>The five scores are averaged into the AI score.</li>
+      <li>The suspicion map runs the same network on a grid of samples across the whole photo.</li>
+    </ol>
+  </div>
+
+  <div class="panel">
+    <h2>How faces are checked</h2>
+    <p>A compact face finder locates every face and boxes it on the photo. Each face is cut out as a square and scored by a second network trained on OpenForensics, a public set of real and face-swapped photos. It recognises that style of face swap. Faces made with other tools can pass it, so a clear face result is not proof on its own.</p>
+  </div>
+
+  <div class="panel">
+    <h2>Good to know</h2>
     <ul>
-      <li>Photos shared through WhatsApp or screenshots are squeezed and shrunk, which makes the check less reliable.</li>
-      <li>Very small or heavily edited pictures are harder to judge.</li>
-      <li>It looks at still images only. It does not check video or face swaps.</li>
-      <li>It does not point to the part of the picture that looks fake, because our tests showed such heat maps were not reliable.</li>
+      <li>MazimaCheck is a screening aid, not proof. Check anything important with a second source, such as a reverse image search.</li>
+      <li>Heavily shrunk or re-compressed photos are harder to judge. The Lab shows how much a photo's score moves.</li>
+      <li>Regular textures such as brick walls can raise the score.</li>
+      <li>Some AI images score as real, which is why the uncertain zone and the suspicion map are there.</li>
     </ul>
-  </section>
+  </div>
+</section>
+
 </main>
 
-<footer>
-  <p>MazimaCheck: check it before you share it. Made in Uganda, for anyone who shares photos online.</p>
-</footer>
+<footer class="foot"><div><b>MazimaCheck</b><p>Check it before you share it. Made in Uganda, for anyone who shares photos online.</p></div><nav aria-label="Footer"><a href="#photo">Photo</a><a href="#video">Video</a><a href="#lab">Lab</a><a href="#history">History</a><a href="#about">How it works</a></nav></footer>
 
 <script src="ort/ort.wasm.min.js"></script>
-<script src="app.js?v=5"></script>
+<script src="engine.js?v=3"></script>
+<script src="faces.js?v=4"></script>
+<script src="app.js?v=15"></script>
+<script src="batch.js?v=1"></script>
 </body>
 </html>

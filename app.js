@@ -1,372 +1,420 @@
-// Runs the detector entirely in the browser. Mirrors src/data.py (preprocessing) and src/predict.py (verdict).
-// Preprocessing rules: honour the phone rotation flag, 3-channel RGB, NATIVE-resolution 224x224 crops
-// (centre + 4 corners, small images reflect-padded at the bottom/right), ImageNet normalisation,
-// average the sigmoid of the five logits.
-const CROP = 224, MEAN = [0.485, 0.456, 0.406], STD = [0.229, 0.224, 0.225];
-const MAX_MB = 25;
-// FIXED VERDICT ZONES (score = probability the image is AI-generated, 0 to 1).
-//   below REAL_BELOW            -> Likely real
-//   REAL_BELOW up to AI_FROM    -> Uncertain
-//   AI_FROM and above           -> Likely AI-generated
-// The decision line (manifest.threshold, 0.55) sits in the middle of the uncertain zone. It is only used for the
-// plain two-way confusion matrix, so the page can be compared with the training notebook.
-// The 10-point width is a judgement call: on the validation set it gave about 80% right answers outside the zone
-// (wider zones were more accurate but left nearly half the images uncertain). The page shows the test-set numbers.
-let REAL_BELOW = 0.45, AI_FROM = 0.65;
-let session = null, manifest = null;
+// MazimaCheck v2: page behaviour. The model code is in engine.js, the batch test in batch.js.
+const VCLASS = { "real": "real", "AI-generated": "ai", "uncertain": "unsure" };
+const VTEXT = { "real": "Likely real", "AI-generated": "Likely AI-generated", "uncertain": "Uncertain" };
+const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+let current = null;            // the photo on the desk: { file, bmp, result, map }
+let modelReady = null, modelFailed = false;
 
-const $ = (id) => document.getElementById(id);
-
-async function loadModel() {
-  manifest = await (await fetch("model/manifest.json")).json();
-  if (manifest.run === "untrained-test") $("testbanner").hidden = false;
-  const bufs = []; let got = 0;
-  for (const p of manifest.parts) {
-    const r = await fetch("model/" + p);
-    if (!r.ok) throw new Error("Could not download " + p);
-    const b = new Uint8Array(await r.arrayBuffer());
-    bufs.push(b); got += b.length;
-    $("loadbar").style.width = Math.round(100 * got / manifest.bytes) + "%";
-  }
-  const all = new Uint8Array(got); let o = 0;
-  for (const b of bufs) { all.set(b, o); o += b.length; }
-  ort.env.wasm.wasmPaths = new URL("ort/", document.baseURI).href;   // must be an absolute URL
-  ort.env.wasm.numThreads = 1;
-  session = await ort.InferenceSession.create(all, { executionProviders: ["wasm"] });
-  $("loader").hidden = true; $("app").hidden = false;
-  if (manifest.zones) { REAL_BELOW = manifest.zones.real_below; AI_FROM = manifest.zones.ai_from; }
-  drawMeter(); $("batch").hidden = false;
+/* ---------------- views ---------------- */
+function show(view) {
+  document.querySelectorAll(".view").forEach((s) => (s.hidden = s.id !== "v-" + view));
+  document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.view === view)));
+  if (view === "history") renderHistory();
+  if (view === "lab") { $("labneed").hidden = !!current; $("labgo").hidden = !current; }
+  if (location.hash !== "#" + view) history.replaceState(null, "", "#" + view);
+  window.scrollTo(0, 0);
 }
+document.querySelectorAll(".tabs button").forEach((b) => b.addEventListener("click", () => show(b.dataset.view)));
 
-async function decode(file) {
-  try {
-    return await createImageBitmap(file, { imageOrientation: "from-image", colorSpaceConversion: "none", premultiplyAlpha: "none" });
-  } catch (e) {
-    return await createImageBitmap(file);
-  }
-}
-
-function readPixels(bmp, sx, sy, w, h) {
-  const c = document.createElement("canvas"); c.width = w; c.height = h;
-  const ctx = c.getContext("2d", { willReadFrequently: true });
-  ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(bmp, sx, sy, w, h, 0, 0, w, h);
-  return ctx.getImageData(0, 0, w, h).data;
-}
-
-// five crops as RGBA arrays, same boxes as src/data.py five_boxes()
-function fiveCrops(bmp) {
-  const W = bmp.width, H = bmp.height;
-  const padW = Math.max(0, CROP - W), padH = Math.max(0, CROP - H);
-  const PW = W + padW, PH = H + padH;
-  const boxes = [[Math.floor((PW - CROP) / 2), Math.floor((PH - CROP) / 2)],
-                 [0, 0], [PW - CROP, 0], [0, PH - CROP], [PW - CROP, PH - CROP]];
-  if (!padW && !padH) return boxes.map(([x, y]) => readPixels(bmp, x, y, CROP, CROP));
-  // small image: pad bottom/right (reflect, or edge when the image is too small to reflect), like numpy.pad
-  const src = readPixels(bmp, 0, 0, W, H);
-  const reflect = H > padH && W > padW;
-  const map = (i, n) => (i < n ? i : (reflect ? 2 * n - 2 - i : n - 1));
-  return boxes.map(([bx, by]) => {
-    const out = new Uint8ClampedArray(CROP * CROP * 4);
-    for (let y = 0; y < CROP; y++) {
-      const sy = map(by + y, H);
-      for (let x = 0; x < CROP; x++) {
-        const sx = map(bx + x, W), s = (sy * W + sx) * 4, d = (y * CROP + x) * 4;
-        out[d] = src[s]; out[d + 1] = src[s + 1]; out[d + 2] = src[s + 2]; out[d + 3] = 255;
-      }
-    }
-    return out;
+/* ---------------- model state ---------------- */
+function startModel() {
+  modelFailed = false;
+  $("modelstate").textContent = "Starting the model";
+  modelReady = loadModel((frac, fromDevice) => {
+    $("statefill").style.width = Math.round(100 * frac) + "%";
+    $("modelstate").textContent = fromDevice ? "Opening the saved model" : `Downloading the model, ${Math.round(100 * frac)}%`;
+  }).then(async (info) => {
+    await loadFaces().catch((e) => console.warn("face finder unavailable", e));
+    await loadForged().catch((e) => console.warn("forged-face model unavailable", e));
+    $("modelstate").textContent = info.fromDevice ? "Model ready (saved on this device)" : "Model ready and saved for next time";
+    $("statefill").style.width = "100%";
+    drawGauge();
+    document.querySelectorAll(".zr").forEach((e) => (e.textContent = pct(REAL_BELOW)));
+    document.querySelectorAll(".za").forEach((e) => (e.textContent = pct(AI_FROM)));
+  });
+  modelReady.catch((e) => {
+    console.error(e);
+    modelFailed = true;
+    $("modelstate").textContent = e.message === "offline-no-model"
+      ? "You are offline and the model has not been saved yet. Connect once to download it."
+      : "The model could not be loaded: " + (e.message || "unknown error") + " It will be tried again with your next photo.";
   });
 }
 
-function toTensor(crops) {
-  const N = CROP * CROP, data = new Float32Array(crops.length * 3 * N);
-  crops.forEach((px, k) => {
-    for (let i = 0; i < N; i++) {
-      for (let c = 0; c < 3; c++) data[k * 3 * N + c * N + i] = (px[i * 4 + c] / 255 - MEAN[c]) / STD[c];
-    }
-  });
-  return new ort.Tensor("float32", data, [crops.length, 3, CROP, CROP]);
-}
-
-const sigmoid = (z) => 1 / (1 + Math.exp(-z));
-const pct = (x) => (100 * x).toFixed(0) + "%";
-function verdictFor(p) { return p < REAL_BELOW ? "real" : (p >= AI_FROM ? "AI-generated" : "uncertain"); }
-
-// the three-zone meter: green, amber, red, with a pin at the score
-function drawMeter() {
+/* ---------------- gauge ---------------- */
+function drawGauge() {
   $("zreal").style.width = (100 * REAL_BELOW) + "%";
   $("zunsure").style.width = (100 * (AI_FROM - REAL_BELOW)) + "%";
   $("zai").style.width = (100 * (1 - AI_FROM)) + "%";
-  $("tick1").style.left = (100 * REAL_BELOW) + "%"; $("tick1").textContent = pct(REAL_BELOW);
-  $("tick2").style.left = (100 * AI_FROM) + "%"; $("tick2").textContent = pct(AI_FROM);
-  document.querySelectorAll(".zr").forEach((e) => (e.textContent = pct(REAL_BELOW)));
-  document.querySelectorAll(".za").forEach((e) => (e.textContent = pct(AI_FROM)));
+  let h = "";
+  for (let i = 0; i <= 20; i++) h += `<span class="${i % 2 ? "" : "major"}" style="left:${i * 5}%"></span>`;
+  [REAL_BELOW, AI_FROM].forEach((v) => (h += `<em style="left:${100 * v}%">${pct(v)}</em>`));
+  $("ticks").innerHTML = h;
 }
 
-async function analyseFile(file) {
-  const bmp = await decode(file);
-  const W = bmp.width, H = bmp.height;
-  const out = await session.run({ input: toTensor(fiveCrops(bmp)) });
-  const logits = Array.from(out.logit.data);
-  bmp.close && bmp.close();
-  const p = logits.map(sigmoid).reduce((a, b) => a + b, 0) / logits.length;
-  const thr = manifest.threshold, notes = [];
-  if (Math.min(W, H) < CROP) notes.push(`This image is small (${W} x ${H}); the model works on 224 x 224 pixel crops, so the result is less reliable.`);
-  if (/\.jpe?g$/i.test(file.name) && file.size / (W * H) < 0.25)
-    notes.push("This image looks heavily compressed (for example sent through WhatsApp). Compression can hide the traces the model looks for.");
-  const label = verdictFor(p);
-  if (label === "uncertain") notes.push(`The score is between ${pct(REAL_BELOW)} and ${pct(AI_FROM)}, the uncertain zone. On our test images the model was close to a coin toss in this zone, so do not rely on it.`);
-  return { p, logits, label, notes, width: W, height: H, threshold: thr };
+/* A failed load is restarted for the next photo, so one dropped connection never leaves the app stuck. */
+function ensureModel() {
+  if (modelFailed) startModel();
+  return modelReady;
 }
 
-function show(r, file) {
-  $("error").hidden = true;
-  const cls = { "real": "real", "AI-generated": "ai", "uncertain": "unsure" }[r.label];
-  const text = { "real": "Likely real", "AI-generated": "Likely AI-generated", "uncertain": "Uncertain" }[r.label];
-  $("verdict").textContent = text; $("verdict").className = cls;
-  $("prob").textContent = `AI score: ${(100 * r.p).toFixed(1)}% (the model's estimated chance that this image is AI-generated)`;
-  $("pin").style.left = (100 * r.p) + "%";
-  $("notes").innerHTML = "";
-  (r.notes.length ? r.notes : ["No warnings for this image."]).forEach((n) => {
-    const li = document.createElement("li"); li.textContent = n; $("notes").appendChild(li);
-  });
-  $("result").hidden = false;
-}
+/* ---------------- photo ---------------- */
+function photoError(msg) { $("error").textContent = msg; $("error").hidden = false; $("droptext").textContent = "You can also drop a photo here or paste one."; }
 
-async function onFile(file) {
+async function onPhoto(file) {
   if (!file) return;
-  $("result").hidden = true; $("error").hidden = true;
-  if (file.size > MAX_MB * 1024 * 1024) { fail(`That file is larger than ${MAX_MB} MB. Please use a smaller one.`); return; }
-  $("preview").src = URL.createObjectURL(file); $("preview").hidden = false;
-  $("droptext").textContent = "Checking...";
+  $("error").hidden = true;
+  if (!/^image\//.test(file.type) && !/\.(jpe?g|png|webp|bmp|gif)$/i.test(file.name || "")) return photoError("That file is not a picture. Choose a JPG, PNG or WebP photo.");
+  if (file.size > MAX_MB * 1024 * 1024) return photoError(`That photo is larger than ${MAX_MB} MB. Choose a smaller copy.`);
+  show("photo");
+  $("droptext").textContent = session ? "Checking the photo" : "Your photo is waiting for the model to finish loading. It will be checked automatically.";
   try {
-    show(await analyseFile(file), file);
+    await ensureModel();
+    $("droptext").textContent = "Checking the photo";
+    const t0 = performance.now();
+    const result = await analyseFile(file, true);
+    const faces = await detectFaces(result.bmp).catch((e) => { console.warn(e); return []; });
+    await scoreFaces(result.bmp, faces);
+    const ms = performance.now() - t0;
+    if (current && current.bmp && current.bmp.close) current.bmp.close();
+    current = { file, bmp: result.bmp, result, faces, map: null, name: file.name || "pasted photo", ms };
+    renderPhoto();
+    fileFacts(file).then((f) => renderFacts(f)).catch(() => renderFacts({ exif: {}, credentials: false }));
+    saveHistory({ kind: "photo", name: current.name, p: result.p, verdict: result.label, w: result.width, h: result.height, thumb: thumbOf(result.bmp) });
   } catch (e) {
     console.error(e);
-    fail("Sorry, I could not read that file as an image. Try a JPEG, PNG or WebP photo (iPhone HEIC photos are not supported by browsers).");
+    photoError(session ? "That photo could not be read. Try saving it again as JPG or PNG." : "The model could not be loaded on this connection. Check the signal and choose the photo again; the download restarts and continues.");
   }
-  $("droptext").textContent = "Choose another photo";
 }
-function fail(msg) { $("error").textContent = msg; $("error").hidden = false; $("droptext").textContent = "Choose a photo, or drop one here"; }
 
-$("file").addEventListener("change", (e) => onFile(e.target.files[0]));
+function renderPhoto() {
+  const r = current.result;
+  $("p-empty").hidden = true; $("p-result").hidden = false;
+  $("timing").textContent = current.ms ? `Checked on this device in ${(current.ms / 1000).toFixed(1)} s. Nothing was uploaded.` : "";
+  const img = $("preview");
+  if (img.dataset.url) URL.revokeObjectURL(img.dataset.url);
+  img.dataset.url = img.src = URL.createObjectURL(current.file);
+  clearMap();
+  $("verdictbox").className = "verdict " + VCLASS[r.label];
+  $("verdict").textContent = VTEXT[r.label];
+  $("score").textContent = (100 * r.p).toFixed(1) + "%";
+  $("vwhy").textContent = r.label === "real" ? `Scores below ${pct(REAL_BELOW)} were real 79% of the time in our tests.`
+    : r.label === "AI-generated" ? `Scores of ${pct(AI_FROM)} and above were AI 81% of the time in our tests.`
+    : "In this range the model was right barely more often than a coin toss.";
+  $("vmeans").innerHTML = `<b>What this means.</b> ${{
+    "real": "The model found no strong sign that this photo was made by AI. That does not guarantee it is genuine, because some AI images score here too. If it matters, run a reverse image search below.",
+    "uncertain": "The model cannot tell. Treat this as no answer. Look at the suspicion map, run a reverse image search below, and try to find where the photo first appeared.",
+    "AI-generated": "The model found strong signs of AI generation, but that is not proof: about 1 in 5 photos that scored here were real. Find the original source before you share it."
+  }[r.label]} <a href="#about">How to read a verdict</a>`;
+  $("pin").style.left = (100 * r.p) + "%"; $("pinval").textContent = (100 * r.p).toFixed(0) + "%";
+  $("notes").innerHTML = r.notes.map((n) => `<li>${esc(n)}</li>`).join("");
+  renderFaces();
+  $("facts").innerHTML = "";
+  $("droptext").textContent = "You can also drop a photo here or paste one.";
+}
+
+/* ---------------- faces ---------------- */
+function placeOverlay(c) {
+  const img = $("preview"), w = img.clientWidth, h = img.clientHeight, dpr = window.devicePixelRatio || 1;
+  c.style.width = w + "px"; c.style.height = h + "px"; c.style.left = img.offsetLeft + "px"; c.style.top = img.offsetTop + "px";
+  c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+  const g = c.getContext("2d"); g.scale(dpr, dpr); return { g, w, h };
+}
+function faceCrop(bmp, f, height = 84) {
+  const pad = 0.2, x = Math.max(0, f.x - pad * f.w), y = Math.max(0, f.y - pad * f.h);
+  const w = Math.min(bmp.width - x, f.w * (1 + 2 * pad)), h = Math.min(bmp.height - y, f.h * (1 + 2 * pad));
+  const c = document.createElement("canvas"); c.height = height * 2; c.width = Math.max(1, Math.round(height * 2 * w / h));
+  c.getContext("2d").drawImage(bmp, x, y, w, h, 0, 0, c.width, c.height);
+  return c.toDataURL("image/jpeg", 0.8);
+}
+function renderFaces() {
+  const faces = current.faces || [], c = $("facecanvas");
+  c.width = c.height = 0;
+  if (!faceSession) { $("facetext").textContent = "The face finder did not load, so faces were not looked for."; $("facelist").innerHTML = ""; return; }
+  if (!faces.length) {
+    $("facetext").textContent = "No faces found. Small or turned-away faces can be missed.";
+    $("facelist").innerHTML = ""; return;
+  }
+  const nf = faces.length === 1 ? "face" : "faces";
+  if (forgedNet) {
+    const v = faces.map((f) => faceVerdict(f.p)), bad = v.filter((x) => x === "forged").length, unsure = v.filter((x) => x === "uncertain").length;
+    $("facetext").textContent = `${faces.length} ${nf} found. ${bad} matched the face-swap pattern this model was trained on, ${unsure} uncertain. This check recognises one style of face swap. Other kinds of fake can pass it, so a clear result is not proof.` + (faces.length > 12 ? " Only the first 12 were scored." : "");
+  } else $("facetext").textContent = `${faces.length} ${nf} found. A face-level forgery check is still being trained, so these faces do not have their own score yet.`;
+  const shown = faces.slice(0, 12);
+  $("facelist").innerHTML = shown.map((f, i) => `<figure class="face"><img src="${faceCrop(current.bmp, f)}" alt="Face ${i + 1}"><b>Face ${i + 1}</b><br>${Math.round(f.w)} x ${Math.round(f.h)} px${Math.min(f.w, f.h) < 64 ? ", small" : ""}${faceChip(f)}</figure>`).join("") + (faces.length > shown.length ? `<p class="small">Showing the first ${shown.length}. All ${faces.length} are boxed on the photo.</p>` : "");
+  drawFaces();
+}
+const FACECOL = { real: "#0E7A2B", forged: "#C4161C", uncertain: "#E9B449" };
+function faceChip(f) {
+  const v = faceVerdict(f.p); if (!v) return "";
+  return `<br><span class="tag ${{ real: "real", forged: "ai", uncertain: "unsure" }[v]}">${{ real: "No swap pattern", forged: "Swap pattern", uncertain: "Uncertain" }[v]} ${(100 * f.p).toFixed(0)}%</span>`;
+}
+function drawFaces() {
+  const faces = current && current.faces, img = $("preview");
+  if (!faces || !faces.length || !img.clientWidth) return;
+  const { g, w } = placeOverlay($("facecanvas")), k = w / current.bmp.width;
+  g.lineWidth = 2.5; g.font = "700 13px Figtree, sans-serif"; g.textBaseline = "middle";
+  faces.forEach((f, i) => {
+    const col = FACECOL[faceVerdict(f.p)] || "#F5B800";
+    g.strokeStyle = col; g.strokeRect(f.x * k, f.y * k, f.w * k, f.h * k);
+    const tx = f.x * k, ty = Math.max(0, f.y * k - 20);
+    g.fillStyle = col; g.fillRect(tx, ty, 22, 20); g.fillStyle = col === "#F5B800" ? "#07361F" : "#fff"; g.fillText(String(i + 1), tx + 7, ty + 10.5);
+  });
+}
+
+function renderFacts(f) {
+  const r = current.result, file = current.file, mp = r.width * r.height / 1e6;
+  const kb = file.size / 1024, rows = [];
+  rows.push(["Size", `${r.width} x ${r.height} pixels (${mp.toFixed(1)} megapixels)`]);
+  rows.push(["File", `${(file.type || "unknown type").replace("image/", "").toUpperCase()}, ${kb > 1024 ? (kb / 1024).toFixed(1) + " MB" : kb.toFixed(0) + " KB"}`]);
+  const e = f.exif || {};
+  if (e.make || e.model) rows.push(["Camera", [e.make, e.model].filter(Boolean).join(" ")]);
+  if (e.taken || e.modified) rows.push(["Date in file", e.taken || e.modified]);
+  if (e.software) rows.push(["Software", e.software]);
+  if (!e.make && !e.model && !e.taken && !e.software) rows.push(["Camera details", "None in the file. Chat apps and screenshots strip them, so this alone proves nothing."]);
+  rows.push(["Content Credentials", f.credentials ? "A label is embedded in this file. MazimaCheck does not verify it yet." : "No label found"]);
+  $("facts").innerHTML = rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("");
+}
+
+/* ---------------- suspicion map ---------------- */
+function tileColour(p) { return p < REAL_BELOW ? "23,128,61" : (p >= AI_FROM ? "196,22,28" : "245,184,0"); }
+function clearMap() {
+  const c = $("mapcanvas"); c.width = c.height = 0;
+  $("mapbtn").textContent = "Show the suspicion map"; $("mapbtn").disabled = false;
+  $("mapstate").textContent = ""; $("maplegend").hidden = true;
+}
+function drawMap() {
+  const m = current && current.map, img = $("preview"), c = $("mapcanvas");
+  if (!m || !img.clientWidth) return;
+  const w = img.clientWidth, h = img.clientHeight, dpr = window.devicePixelRatio || 1;
+  c.style.width = w + "px"; c.style.height = h + "px"; c.style.left = img.offsetLeft + "px"; c.style.top = img.offsetTop + "px";
+  c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
+  const g = c.getContext("2d"); g.scale(dpr, dpr);
+  const tw = w / m.cols, th = h / m.rows, k = w / m.W;
+  g.font = "700 12px Figtree, sans-serif"; g.textBaseline = "top";
+  for (const t of m.tiles) {
+    const col = tileColour(t.p), a = 0.22 + 0.4 * Math.abs(t.p - 0.5) * 2;
+    g.fillStyle = `rgba(${col},${a.toFixed(2)})`; g.fillRect(t.c * tw, t.r * th, tw, th);
+    g.strokeStyle = "rgba(255,255,255,.55)"; g.lineWidth = 1; g.strokeRect(t.c * tw + .5, t.r * th + .5, tw - 1, th - 1);
+    g.strokeStyle = "#fff"; g.lineWidth = 1.5; g.strokeRect(t.x * k, t.y * k, CROP * k, CROP * k);
+    if (tw > 44) { g.fillStyle = "rgba(15,30,54,.85)"; g.fillRect(t.c * tw + 4, t.r * th + 4, 34, 18); g.fillStyle = "#fff"; g.fillText((100 * t.p).toFixed(0) + "%", t.c * tw + 8, t.r * th + 7); }
+  }
+}
+async function toggleMap() {
+  if (!current) return;
+  const c = $("mapcanvas");
+  if (current.map && c.width) { c.width = c.height = 0; $("mapbtn").textContent = "Show the suspicion map"; $("maplegend").hidden = true; return; }
+  if (!current.map) {
+    const mine = current;
+    $("mapbtn").disabled = true;
+    const m = await suspicionMap(mine.bmp, (d, n) => ($("mapstate").textContent = `Reading sample ${d} of ${n}`));
+    $("mapbtn").disabled = false;
+    if (mine !== current) return;
+    if (!m) { $("mapstate").textContent = "This photo is too small for a map."; return; }
+    mine.map = m;
+    const hot = m.tiles.filter((t) => t.p >= AI_FROM).length;
+    $("mapstate").textContent = `${m.tiles.length} samples, average ${(100 * m.mean).toFixed(0)}%. ${hot} of ${m.tiles.length} read as likely AI.`;
+  }
+  drawMap(); $("mapbtn").textContent = "Hide the suspicion map"; $("maplegend").hidden = false;
+}
+$("mapbtn").addEventListener("click", () => toggleMap().catch((e) => { console.error(e); $("mapbtn").disabled = false; $("mapstate").textContent = "The map could not be drawn for this photo."; }));
+window.addEventListener("resize", () => { if ($("mapcanvas").width) drawMap(); if (current && $("facecanvas").width) drawFaces(); });
+
+["file", "file2"].forEach((id) => $(id).addEventListener("change", (e) => { onPhoto(e.target.files[0]); e.target.value = ""; }));
 const drop = $("drop");
-["dragenter", "dragover"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("over"); }));
-["dragleave", "drop"].forEach((t) => drop.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
-drop.addEventListener("drop", (e) => onFile(e.dataTransfer.files[0]));
-
-window.__ready = loadModel().catch((e) => {
-  console.error(e);
-  $("loadtext").textContent = "Sorry, the model could not be loaded. Please refresh the page or try another browser.";
+["dragenter", "dragover"].forEach((t) => document.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach((t) => document.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
+document.addEventListener("drop", (e) => {
+  const f = e.dataTransfer && e.dataTransfer.files[0]; if (!f) return;
+  if (/^video\//.test(f.type)) onVideo(f); else if (!$("v-lab").hidden && e.dataTransfer.files.length > 1) return; else onPhoto(f);
 });
-window.__analyse = analyseFile;
+document.addEventListener("paste", (e) => { const it = [...(e.clipboardData || {}).items || []].find((i) => i.type.startsWith("image/")); if (it) onPhoto(it.getAsFile()); });
+$("tolab").addEventListener("click", () => show("lab"));
 
-/* ====================================================================================================
-   BATCH TEST: take in many images (for example the notebook's test set), score every one automatically,
-   and show the confusion matrix, zone table and a downloadable results file.
-   Labels come from (1) a labels.csv chosen together with the images, or (2) folder names real/ and ai/.
-   ==================================================================================================== */
-const IMG_EXT = /\.(jpe?g|png|webp|bmp|gif)$/i;
-let batchItems = [], batchResults = [], batchStop = false, batchBusy = false;
-
-function normLabel(v) {
-  v = String(v == null ? "" : v).trim().toLowerCase();
-  if (["ai", "fake", "generated", "ai-generated", "synthetic", "1", "true"].includes(v)) return "ai";
-  if (["real", "human", "authentic", "0", "false"].includes(v)) return "real";
-  return null;
-}
-function labelFromPath(path) {
-  const segs = path.toLowerCase().split("/").slice(0, -1);
-  for (let i = segs.length - 1; i >= 0; i--) { const l = normLabel(segs[i]); if (l && isNaN(+segs[i])) return l; }
-  return null;
-}
-function parseCsv(text) {
-  const rows = []; let row = [], cur = "", q = false;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (q) { if (ch === '"') { if (text[i + 1] === '"') { cur += '"'; i++; } else q = false; } else cur += ch; }
-    else if (ch === '"') q = true;
-    else if (ch === ",") { row.push(cur); cur = ""; }
-    else if (ch === "\n" || ch === "\r") { if (ch === "\r" && text[i + 1] === "\n") i++; row.push(cur); cur = ""; if (row.length > 1 || row[0] !== "") rows.push(row); row = []; }
-    else cur += ch;
-  }
-  if (cur !== "" || row.length) { row.push(cur); rows.push(row); }
-  const head = rows.shift().map((h) => h.trim().toLowerCase());
-  return rows.map((r) => Object.fromEntries(head.map((h, i) => [h, (r[i] || "").trim()])));
-}
-function seededShuffle(arr, seed) {           // mulberry32, so the same N images are picked every time
-  const a = arr.slice(); let t = seed >>> 0;
-  const rnd = () => { t += 0x6D2B79F5; let x = t; x = Math.imul(x ^ (x >>> 15), x | 1); x ^= x + Math.imul(x ^ (x >>> 7), x | 61); return ((x ^ (x >>> 14)) >>> 0) / 4294967296; };
-  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
-  return a;
-}
-const baseName = (n) => n.replace(/^.*\//, "").replace(/\.[^.]+$/, "");
-
-async function onBatchPick(fileList) {
-  const files = Array.from(fileList || []);
-  if (!files.length) return;
-  const csvFile = files.find((f) => /\.csv$/i.test(f.name));
-  const meta = {};
-  if (csvFile) {
-    try {
-      for (const row of parseCsv(await csvFile.text())) {
-        const key = row.image_id || row.filename || row.file || row.path || row.id;
-        if (key) { meta[key.toLowerCase()] = row; meta[baseName(key).toLowerCase()] = row; }
-      }
-    } catch (e) { console.error(e); }
-  }
-  batchItems = files.filter((f) => IMG_EXT.test(f.name)).map((f) => {
-    const path = f.webkitRelativePath || f.name;
-    const m = meta[f.name.toLowerCase()] || meta[baseName(f.name).toLowerCase()] || null;
-    const label = (m && normLabel(m.label)) || labelFromPath(path);
-    return { file: f, path, label, role: m && m.role || "", generator: m && m.generator || "", ref: m && m.p_fake !== undefined && m.p_fake !== "" ? +m.p_fake : (m && m.notebook_p_fake ? +m.notebook_p_fake : null) };
-  });
-  const n = batchItems.length, R = batchItems.filter((i) => i.label === "real").length, A = batchItems.filter((i) => i.label === "ai").length;
-  $("bfound").hidden = false;
-  $("bfound").textContent = n
-    ? `Found ${n} images: ${R} real, ${A} AI-generated, ${n - R - A} without a label.` + (csvFile ? ` Labels read from ${csvFile.name}.` : (R + A ? " Labels read from the folder names." : " No labels found, so you will get scores but no confusion matrix."))
-    : "No images found in that selection.";
-  $("blimit").max = n || 1; $("blimit").value = n || 1;
-  $("brun").disabled = !n;
-  $("bresults").hidden = true;
-}
-
-function fmtTime(sec) { sec = Math.max(0, Math.round(sec)); return sec >= 60 ? `${Math.floor(sec / 60)} min ${sec % 60} s` : `${sec} s`; }
-
-async function runBatch() {
-  if (batchBusy) return;
-  batchBusy = true; batchStop = false; batchResults = [];
-  $("brun").hidden = true; $("bstop").hidden = false; $("bprog").hidden = false; $("bresults").hidden = true;
-  let todo = batchItems;
-  const lim = Math.max(1, Math.min(todo.length, parseInt($("blimit").value, 10) || todo.length));
-  if (lim < todo.length) todo = seededShuffle(todo, 42).slice(0, lim);
-  const t0 = performance.now();
-  for (let i = 0; i < todo.length && !batchStop; i++) {
-    const it = todo[i];
-    try {
-      const r = await analyseFile(it.file);
-      batchResults.push({ ...it, p: r.p, verdict: r.label, w: r.width, h: r.height, ok: true });
-    } catch (e) {
-      batchResults.push({ ...it, p: NaN, verdict: "unreadable", w: 0, h: 0, ok: false });
+/* ---------------- lab: chat-app stress test ---------------- */
+const STEPS = [
+  { name: "As you gave it", longest: Infinity, q: null },
+  { name: "Light: 2048 px, quality 85", longest: 2048, q: 0.85 },
+  { name: "Typical chat: 1600 px, quality 75", longest: 1600, q: 0.75 },
+  { name: "Heavy: 1280 px, quality 60", longest: 1280, q: 0.60 },
+  { name: "Forwarded many times: 800 px, quality 45", longest: 800, q: 0.45 },
+];
+let labBusy = false;
+async function runLab() {
+  if (!current || labBusy) return;
+  labBusy = true; $("labrun").disabled = true; $("labout").innerHTML = ""; $("labsum").textContent = "";
+  const mine = current, ps = [];
+  try {
+    for (let i = 0; i < STEPS.length; i++) {
+      const s = STEPS[i];
+      $("labstate").textContent = `Step ${i + 1} of ${STEPS.length}`;
+      let p, info;
+      if (s.q == null) { p = mine.result.p; info = `${mine.result.width} x ${mine.result.height}`; }
+      else { const d = await degrade(mine.bmp, s.longest, s.q); p = (await scoreBitmap(d.bmp)).p; info = `${d.w} x ${d.h}, ${(d.bytes / 1024).toFixed(0)} KB`; d.bmp.close && d.bmp.close(); }
+      ps.push(p);
+      const v = verdictFor(p);
+      $("labout").insertAdjacentHTML("beforeend", `<div class="step"><div><b>${esc(s.name)}</b><br><span class="small">${info}</span></div><div class="track"><b style="width:${(100 * p).toFixed(1)}%;background:rgb(${tileColour(p)})"></b></div><div class="num">${(100 * p).toFixed(1)}%</div><div class="tag ${VCLASS[v]}">${VTEXT[v].replace("-generated", "")}</div></div>`);
     }
-    const done = i + 1, el = (performance.now() - t0) / 1000;
-    $("bbar").style.width = (100 * done / todo.length) + "%";
-    $("btext").textContent = `Checked ${done} of ${todo.length}. About ${fmtTime(el / done * (todo.length - done))} left.`;
-    if (done % 5 === 0 || done === todo.length) renderBatch(false);
-    await new Promise((r) => setTimeout(r, 0));
-  }
-  $("btext").textContent = (batchStop ? "Stopped. " : "Done. ") + `${batchResults.length} images checked in ${fmtTime((performance.now() - t0) / 1000)}.`;
-  renderBatch(true);
-  batchBusy = false; $("bstop").hidden = true; $("brun").hidden = false;
+    const verdicts = new Set(ps.map(verdictFor)), swing = 100 * (Math.max(...ps) - Math.min(...ps));
+    $("labsum").textContent = verdicts.size === 1
+      ? `The verdict held across the original and all four re-saved copies. The score moved by ${swing.toFixed(0)} points.`
+      : `The verdict changed as the photo was shrunk and compressed, and the score moved by ${swing.toFixed(0)} points. A copy of this photo that has travelled through chat apps could get a different answer from the original.`;
+    $("labstate").textContent = "";
+  } catch (e) { console.error(e); $("labstate").textContent = "The stress test could not finish on this photo."; }
+  labBusy = false; $("labrun").disabled = false;
 }
+$("labrun").addEventListener("click", runLab);
 
-function aucOf(rows) {                          // rank-based ROC-AUC with tie handling
-  const pos = rows.filter((r) => r.label === "ai"), neg = rows.filter((r) => r.label === "real");
-  if (!pos.length || !neg.length) return null;
-  const all = rows.map((r) => ({ p: r.p, y: r.label === "ai" })).sort((a, b) => a.p - b.p);
-  let i = 0, sumPos = 0;
-  while (i < all.length) { let j = i; while (j < all.length && all[j].p === all[i].p) j++; const rank = (i + 1 + j) / 2; for (let k = i; k < j; k++) if (all[k].y) sumPos += rank; i = j; }
-  return (sumPos - pos.length * (pos.length + 1) / 2) / (pos.length * neg.length);
-}
-function f1(tp, fp, fn) { const p = tp + fp ? tp / (tp + fp) : 0, r = tp + fn ? tp / (tp + fn) : 0; return p + r ? 2 * p * r / (p + r) : 0; }
-
-function stats(rows) {
-  const thr = manifest.threshold;
-  let rr = 0, ra = 0, ar = 0, aa = 0;            // two-way at the decision line
-  const z = { real: { real: 0, uncertain: 0, "AI-generated": 0 }, ai: { real: 0, uncertain: 0, "AI-generated": 0 } };
-  for (const r of rows) {
-    const aiPred = r.p >= thr;
-    if (r.label === "real") { aiPred ? ra++ : rr++; } else { aiPred ? aa++ : ar++; }
-    z[r.label][r.verdict]++;
-  }
-  const n = rows.length;
-  const acc = n ? (rr + aa) / n : 0;
-  const macro = (f1(aa, ra, ar) + f1(rr, ar, ra)) / 2;
-  const answered = rows.filter((r) => r.verdict !== "uncertain");
-  const rightAnswered = answered.filter((r) => (r.verdict === "AI-generated") === (r.label === "ai")).length;
-  return { n, rr, ra, ar, aa, z, acc, macro, auc: aucOf(rows), unc: n - answered.length, answeredAcc: answered.length ? rightAnswered / answered.length : null };
-}
-
-function matrix(el, cols, rowsData) {
-  const max = Math.max(1, ...rowsData.flatMap((r) => r.cells));
-  let h = "<table class='cm'><thead><tr><th></th>" + cols.map((c) => `<th>${c}</th>`).join("") + "</tr></thead><tbody>";
-  rowsData.forEach((r) => {
-    h += `<tr><th>${r.name}</th>` + r.cells.map((v, i) => `<td class="${r.good.includes(i) ? "good" : "bad"}" style="--a:${(v / max).toFixed(2)}">${v}</td>`).join("") + "</tr>";
+/* ---------------- video ---------------- */
+let vRun = 0, vPoints = [];
+function seekTo(video, t) {
+  return new Promise((res, rej) => {
+    const done = () => { video.removeEventListener("seeked", done); res(); };
+    video.addEventListener("seeked", done);
+    setTimeout(() => { video.removeEventListener("seeked", done); rej(new Error("seek timeout")); }, 8000);
+    video.currentTime = t;
   });
-  el.innerHTML = h + "</tbody></table>";
 }
-
-let shownRows = 0;
-function renderBatch(final) {
-  $("bresults").hidden = false;
-  const ok = batchResults.filter((r) => r.ok), lab = ok.filter((r) => r.label === "real" || r.label === "ai");
-  const bad = batchResults.length - ok.length;
-  if (lab.length) {
-    const s = stats(lab); const thr = manifest.threshold;
-    $("bsum").innerHTML =
-      `<div><b>${(100 * s.acc).toFixed(1)}%</b><span>accuracy at the ${thr} decision line</span></div>` +
-      `<div><b>${s.macro.toFixed(3)}</b><span>macro-F1 (same measure as the notebook)</span></div>` +
-      `<div><b>${s.auc == null ? "n/a" : s.auc.toFixed(3)}</b><span>ROC-AUC</span></div>` +
-      `<div><b>${(100 * s.unc / s.n).toFixed(0)}%</b><span>of images fall in the uncertain zone</span></div>` +
-      `<div><b>${s.answeredAcc == null ? "n/a" : (100 * s.answeredAcc).toFixed(1) + "%"}</b><span>correct when the page does give an answer</span></div>`;
-    $("bcm").hidden = false;
-    matrix($("cm2"), ["Predicted real", "Predicted AI"], [
-      { name: "True real", cells: [s.rr, s.ra], good: [0] }, { name: "True AI", cells: [s.ar, s.aa], good: [1] }]);
-    matrix($("cm3"), ["Likely real", "Uncertain", "Likely AI"], [
-      { name: "True real", cells: [s.z.real.real, s.z.real.uncertain, s.z.real["AI-generated"]], good: [0] },
-      { name: "True AI", cells: [s.z.ai.real, s.z.ai.uncertain, s.z.ai["AI-generated"]], good: [2] }]);
-    // per-group table when the labels file has a role column
-    const roles = [...new Set(lab.map((r) => r.role).filter(Boolean))];
-    let g = "";
-    if (roles.length) {
-      g = "<table class='gt'><thead><tr><th>Test set</th><th>Images</th><th>Macro-F1</th><th>ROC-AUC</th><th>Uncertain</th></tr></thead><tbody>";
-      roles.forEach((role) => { const t = stats(lab.filter((r) => r.role === role)); g += `<tr><td>${role}</td><td>${t.n}</td><td>${t.macro.toFixed(3)}</td><td>${t.auc == null ? "n/a" : t.auc.toFixed(3)}</td><td>${(100 * t.unc / t.n).toFixed(0)}%</td></tr>`; });
-      g += "</tbody></table>";
+async function onVideo(file) {
+  if (!file) return;
+  show("video"); $("verror").hidden = true;
+  const run = ++vRun, video = $("vplayer");
+  if (video.dataset.url) URL.revokeObjectURL(video.dataset.url);
+  video.dataset.url = video.src = URL.createObjectURL(file);
+  $("vwork").hidden = false; $("vframes").innerHTML = ""; vPoints = []; drawChart();
+  $("vverdictbox").className = "verdict"; $("vverdict").textContent = "Checking frames"; $("vscore").textContent = ""; $("vvwhy").textContent = "";
+  try {
+    await ensureModel();
+    await new Promise((res, rej) => { if (video.readyState >= 1) return res(); video.onloadedmetadata = res; video.onerror = () => rej(new Error("unreadable")); });
+    const dur = video.duration;
+    if (!isFinite(dur) || dur <= 0 || !video.videoWidth) throw new Error("unreadable");
+    const n = Math.max(2, Math.min(parseInt($("vcount").value, 10), Math.floor(dur * 4) || 2));
+    const c = document.createElement("canvas"); c.width = video.videoWidth; c.height = video.videoHeight;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    $("vstop").hidden = false;
+    for (let i = 0; i < n && run === vRun; i++) {
+      const t = dur * (i + 0.5) / n;
+      await seekTo(video, t);
+      g.drawImage(video, 0, 0);
+      const bmp = await createImageBitmap(c);
+      const { p } = await scoreBitmap(bmp);
+      const faces = await detectFaces(bmp).catch(() => []);
+      await scoreFaces(bmp, faces, 6);
+      if (run !== vRun) { bmp.close && bmp.close(); break; }
+      const fp = faces.map((x) => x.p).filter((x) => x != null), worst = fp.length ? Math.max(...fp) : null;
+      const pt = { t, p, faces: faces.length, worst, thumb: thumbOf(bmp, 184, faces) }; bmp.close && bmp.close();
+      vPoints.push(pt); drawChart(dur);
+      const v = verdictFor(p), b = document.createElement("button");
+      b.className = VCLASS[v]; b.innerHTML = `<img src="${pt.thumb}" alt="Frame at ${t.toFixed(1)} seconds">${t.toFixed(1)} s, ${(100 * p).toFixed(0)}%<small>${faces.length} ${faces.length === 1 ? "face" : "faces"}${worst != null ? ", top face " + (100 * worst).toFixed(0) + "%" : ""}</small>`;
+      b.addEventListener("click", () => { video.currentTime = t; });
+      $("vframes").appendChild(b);
+      $("vstate").textContent = `Checked frame ${i + 1} of ${n}`;
     }
-    $("bgroups").innerHTML = g;
-  } else {
-    $("bsum").innerHTML = `<div><b>${ok.length}</b><span>images scored (no labels, so no confusion matrix)</span></div>`; $("bcm").hidden = true; $("bgroups").innerHTML = "";
+    $("vstop").hidden = true;
+    if (!vPoints.length) return;
+    const ps = vPoints.map((x) => x.p), mean = ps.reduce((a, b) => a + b, 0) / ps.length, hot = ps.filter((p) => p >= AI_FROM).length;
+    const v = verdictFor(mean);
+    $("vverdictbox").className = "verdict " + VCLASS[v];
+    $("vverdict").textContent = { "real": "Frame scores are mostly low", "AI-generated": "Frame scores are mostly high", "uncertain": "Frame scores are mixed" }[v];
+    $("vscore").innerHTML = `<span>${(100 * mean).toFixed(1)}%</span> average AI score over ${ps.length} frames`;
+    const withFaces = vPoints.filter((x) => x.faces > 0).length, most = Math.max(...vPoints.map((x) => x.faces));
+    $("vvwhy").textContent = `${hot} of ${ps.length} frames read as likely AI. Highest frame ${(100 * Math.max(...ps)).toFixed(0)}%, lowest ${(100 * Math.min(...ps)).toFixed(0)}%. ` +
+      (faceSession ? (withFaces ? `Faces were found in ${withFaces} of ${ps.length} frames (up to ${most} at once).` : "No faces were found in these frames.") : "") +
+      (forgedNet && withFaces ? ` A face matched the swap pattern in ${vPoints.filter((x) => x.worst != null && faceVerdict(x.worst) === "forged").length} frames.` : "");
+    $("vstate").textContent = run === vRun ? "Done" : "Stopped";
+    saveHistory({ kind: "video", name: file.name || "recorded clip", p: mean, verdict: v, w: video.videoWidth, h: video.videoHeight, thumb: vPoints[Math.floor(vPoints.length / 2)].thumb });
+  } catch (e) {
+    console.error(e); $("vstop").hidden = true;
+    $("verror").textContent = e.message === "unreadable" ? "This browser could not open that video. MP4 files recorded on a phone work best." : "The video check stopped early. Try a shorter clip.";
+    $("verror").hidden = false;
   }
-  // parity with the notebook, when the labels file carries the notebook scores
-  const ref = ok.filter((r) => r.ref != null && !isNaN(r.ref));
-  if (ref.length) {
-    const d = ref.map((r) => Math.abs(r.p - r.ref)), mean = d.reduce((a, b) => a + b, 0) / d.length;
-    $("bparity").hidden = false;
-    $("bparity").textContent = `Match with the notebook: across ${ref.length} images the website's score differs from the notebook's by ${mean.toFixed(4)} on average (largest ${Math.max(...d).toFixed(3)}). Tiny differences are normal because browsers and Python decode JPEG files slightly differently.`;
-  } else $("bparity").hidden = true;
-  if (bad) { $("bunread").hidden = false; $("bunread").textContent = `${bad} file(s) could not be read as images and were skipped.`; } else $("bunread").hidden = true;
-  // table
-  const onlyWrong = $("bwrong").checked;
-  const rows = batchResults.filter((r) => !onlyWrong || (r.ok && (r.label === "real" || r.label === "ai") && (r.verdict === "uncertain" || (r.verdict === "AI-generated") !== (r.label === "ai"))));
-  const show = rows.slice(0, 300);
-  $("btable").innerHTML = "<thead><tr><th>Image</th><th>True</th><th>AI score</th><th>Verdict</th><th>Result</th></tr></thead><tbody>" +
-    show.map((r) => {
-      let res = "";
-      if (r.ok && r.label) res = r.verdict === "uncertain" ? "uncertain" : (((r.verdict === "AI-generated") === (r.label === "ai")) ? "correct" : "wrong");
-      const esc = (t) => String(t).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
-      return `<tr class="${res}"><td>${esc(r.path)}</td><td>${r.label || "?"}</td><td>${r.ok ? (100 * r.p).toFixed(1) + "%" : "-"}</td><td>${r.verdict}</td><td>${res || "-"}</td></tr>`;
-    }).join("") + "</tbody>";
-  $("bmore").textContent = rows.length > 300 ? `Showing the first 300 of ${rows.length} rows. The download has all of them.` : "";
 }
-
-function downloadCsv() {
-  const thr = manifest.threshold, q = (t) => '"' + String(t).replace(/"/g, '""') + '"';
-  const head = "filename,true_label,role,generator,ai_score,verdict,decision_at_" + thr + ",correct,width,height,notebook_p_fake";
-  const lines = batchResults.map((r) => {
-    const dec = r.ok ? (r.p >= thr ? "ai" : "real") : "";
-    const correct = r.ok && r.label ? (dec === r.label ? "yes" : "no") : "";
-    return [q(r.path), r.label || "", q(r.role), q(r.generator), r.ok ? r.p.toFixed(6) : "", r.verdict, dec, correct, r.w, r.h, r.ref != null && !isNaN(r.ref) ? r.ref : ""].join(",");
-  });
-  const blob = new Blob([[head, ...lines].join("\n")], { type: "text/csv" });
-  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "mazimacheck_batch_results.csv"; a.click();
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+function drawChart(dur) {
+  const c = $("vchart"), g = c.getContext("2d"), W = c.width, H = c.height, L = 52, R = 16, T = 14, B = 32;
+  g.clearRect(0, 0, W, H);
+  const y = (p) => T + (1 - p) * (H - T - B), D = dur || (vPoints.length ? vPoints[vPoints.length - 1].t * 1.05 : 1), x = (t) => L + (t / D) * (W - L - R);
+  [[0, REAL_BELOW, "23,128,61"], [REAL_BELOW, AI_FROM, "245,184,0"], [AI_FROM, 1, "196,22,28"]].forEach(([a, b, col]) => { g.fillStyle = `rgba(${col},.2)`; g.fillRect(L, y(b), W - L - R, y(a) - y(b)); });
+  g.fillStyle = css("--mute"); g.font = "600 15px Figtree, sans-serif"; g.textAlign = "right"; g.textBaseline = "middle";
+  [0, REAL_BELOW, AI_FROM, 1].forEach((p) => g.fillText(pct(p), L - 6, y(p)));
+  g.textAlign = "center"; g.textBaseline = "top"; g.fillText("0 s", L, H - B + 8); g.fillText(D.toFixed(0) + " s", W - R - 10, H - B + 8);
+  if (!vPoints.length) return;
+  g.strokeStyle = css("--ink"); g.lineWidth = 2; g.beginPath();
+  vPoints.forEach((pt, i) => (i ? g.lineTo(x(pt.t), y(pt.p)) : g.moveTo(x(pt.t), y(pt.p)))); g.stroke();
+  vPoints.forEach((pt) => { g.fillStyle = `rgb(${tileColour(pt.p)})`; g.beginPath(); g.arc(x(pt.t), y(pt.p), 5, 0, 7); g.fill(); g.strokeStyle = css("--ink"); g.lineWidth = 1.5; g.stroke(); });
+  c._x = x;
 }
+$("vchart").addEventListener("click", (e) => {
+  const c = $("vchart"); if (!vPoints.length || !c._x) return;
+  const px = (e.clientX - c.getBoundingClientRect().left) * c.width / c.clientWidth;
+  const near = vPoints.reduce((a, b) => (Math.abs(c._x(b.t) - px) < Math.abs(c._x(a.t) - px) ? b : a));
+  $("vplayer").currentTime = near.t;
+});
+["vfile"].forEach((id) => $(id).addEventListener("change", (e) => { onVideo(e.target.files[0]); e.target.value = ""; }));
+$("vstop").addEventListener("click", () => { vRun++; $("vstate").textContent = "Stopped"; $("vstop").hidden = true; });
 
-$("bfolder").addEventListener("change", (e) => onBatchPick(e.target.files));
-$("bfiles").addEventListener("change", (e) => onBatchPick(e.target.files));
-$("brun").addEventListener("click", runBatch);
-$("bstop").addEventListener("click", () => { batchStop = true; $("btext").textContent = "Stopping after this image..."; });
-$("bwrong").addEventListener("change", () => renderBatch(true));
-$("bdl").addEventListener("click", downloadCsv);
-window.__batchResults = () => batchResults;
+/* ---------------- history (kept on this device only) ---------------- */
+const HKEY = "mz-history-v1";
+function thumbOf(bmp, size = 128, faces = []) {
+  const k = size / Math.max(bmp.width, bmp.height), c = document.createElement("canvas");
+  c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
+  const g = c.getContext("2d"); g.drawImage(bmp, 0, 0, c.width, c.height);
+  g.strokeStyle = "#F5B800"; g.lineWidth = 2;
+  faces.forEach((f) => g.strokeRect(f.x * k, f.y * k, f.w * k, f.h * k));
+  return c.toDataURL("image/jpeg", 0.6);
+}
+function readHistory() { try { return JSON.parse(localStorage.getItem(HKEY) || "[]"); } catch (e) { return []; } }
+function saveHistory(item) {
+  try {
+    const list = readHistory(); list.unshift({ ...item, at: new Date().toISOString() });
+    localStorage.setItem(HKEY, JSON.stringify(list.slice(0, 60)));
+  } catch (e) { /* storage full or blocked: history is a convenience, so carry on */ }
+}
+function renderHistory() {
+  const list = readHistory();
+  $("hempty").hidden = !!list.length;
+  $("hlist").innerHTML = list.map((h) => `<div class="hitem ${VCLASS[h.verdict] || ""}"><img src="${h.thumb}" alt=""><div><b>${esc(h.name)}</b><span>${h.kind === "video" ? "Video" : "Photo"}, ${h.w} x ${h.h}, ${new Date(h.at).toLocaleString()}</span><br><span class="tag ${VCLASS[h.verdict] || ""}">${VTEXT[h.verdict] || ""}</span></div><strong>${(100 * h.p).toFixed(0)}%</strong></div>`).join("");
+}
+$("hclear").addEventListener("click", () => { try { localStorage.removeItem(HKEY); } catch (e) {} renderHistory(); });
+$("hexport").addEventListener("click", () => {
+  const q = (t) => '"' + String(t).replace(/"/g, '""') + '"';
+  const lines = readHistory().map((h) => [h.at, h.kind, q(h.name), h.p.toFixed(4), h.verdict, h.w, h.h].join(","));
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([["checked_at,kind,name,ai_score,verdict,width,height", ...lines].join("\n")], { type: "text/csv" }));
+  a.download = "mazimacheck_history.csv"; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+});
+
+/* ---------------- install and offline ---------------- */
+let installEvent = null;
+window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installEvent = e; $("install").hidden = false; });
+$("install").addEventListener("click", async () => { if (!installEvent) return; installEvent.prompt(); await installEvent.userChoice; installEvent = null; $("install").hidden = true; });
+if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch((e) => console.warn(e));
+
+window.addEventListener("hashchange", () => { const v = location.hash.slice(1); if (["photo", "video", "lab", "history", "about"].includes(v)) show(v); });
+/* ---------------- start ---------------- */
+const first = location.hash.slice(1);
+show(["photo", "video", "lab", "history", "about"].includes(first) ? first : "photo");
+startModel();
+window.__mz = { onPhoto, onVideo, runLab, toggleMap, get current() { return current; }, get vPoints() { return vPoints; }, ready: () => modelReady };
+
+// landing: cards that open the photo picker, and the verdict reader
+document.querySelectorAll("[data-go=pick]").forEach((b) => b.addEventListener("click", () => $("file").click()));
+(function () {
+  const band = document.querySelector(".rband"); if (!band) return;
+  const pin = $("rpin"), tabs = [...band.querySelectorAll(".z")];
+  function pick(t) {
+    tabs.forEach((x) => x.setAttribute("aria-selected", x === t));
+    document.querySelectorAll(".rtext [data-for]").forEach((d) => (d.hidden = d.dataset.for !== t.dataset.z));
+    pin.style.left = t.offsetLeft + t.offsetWidth / 2 + "px";
+  }
+  tabs.forEach((t) => t.addEventListener("click", () => pick(t)));
+  const again = () => pick(tabs.find((x) => x.getAttribute("aria-selected") === "true"));
+  addEventListener("resize", again); new ResizeObserver(again).observe(band);
+})();
+
+// the result page has no headline band, so the header gets its own band-coloured background there
+(function () {
+  const sync = () => document.body.classList.toggle("res", !$("p-result").hidden && !$("v-photo").hidden);
+  const mo = new MutationObserver(sync);
+  mo.observe($("p-result"), { attributes: true, attributeFilter: ["hidden"] }); mo.observe($("v-photo"), { attributes: true, attributeFilter: ["hidden"] }); sync();
+})();

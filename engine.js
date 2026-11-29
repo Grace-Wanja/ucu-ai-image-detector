@@ -7,7 +7,7 @@ const MAX_MB = 25;
 // Fixed verdict zones. Score = estimated probability the image is AI-generated.
 let REAL_BELOW = 0.45, AI_FROM = 0.65;
 let session = null, manifest = null;
-const MODEL_BASE = "../model/";
+const MODEL_BASE = "model/";
 
 const $ = (id) => document.getElementById(id);
 const sigmoid = (z) => 1 / (1 + Math.exp(-z));
@@ -54,7 +54,7 @@ async function loadModel(onProgress) {
   if (store) {                                                          // drop parts of older models
     for (const k of await store.keys()) if (k.url.includes("model.onnx") && !k.url.endsWith(tag)) store.delete(k);
   }
-  ort.env.wasm.wasmPaths = new URL("../ort/", document.baseURI).href;
+  ort.env.wasm.wasmPaths = new URL("ort/", document.baseURI).href;
   ort.env.wasm.numThreads = 1;
   session = await ort.InferenceSession.create(all, { executionProviders: ["wasm"] });
   if (manifest.zones) { REAL_BELOW = manifest.zones.real_below; AI_FROM = manifest.zones.ai_from; }

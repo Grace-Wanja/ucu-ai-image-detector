@@ -14,7 +14,7 @@ def test_photo_model_parts_match_manifest():
 
 
 def test_face_model_parts_match_manifest_checksum():
-    d = ROOT / "v2" / "faces"
+    d = ROOT / "faces"
     m = json.loads((d / "forged_manifest.json").read_text())
     h = hashlib.sha256()
     total = 0
@@ -28,4 +28,4 @@ def test_face_model_parts_match_manifest_checksum():
 
 
 def test_face_finder_present():
-    assert (ROOT / "v2" / "faces" / "yunet.onnx").stat().st_size > 100_000
+    assert (ROOT / "faces" / "yunet.onnx").stat().st_size > 100_000

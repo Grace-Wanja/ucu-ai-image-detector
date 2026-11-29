@@ -22,7 +22,7 @@ def base_url():
     socketserver.TCPServer.allow_reuse_address = True
     srv = socketserver.TCPServer(("127.0.0.1", 0), handler)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
-    yield f"http://127.0.0.1:{srv.server_address[1]}/v2/"
+    yield f"http://127.0.0.1:{srv.server_address[1]}/"
     srv.shutdown()
 
 
