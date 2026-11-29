@@ -18,11 +18,11 @@ let session = null, manifest = null;
 const $ = (id) => document.getElementById(id);
 
 async function loadModel() {
-  manifest = await (await fetch("../model/manifest.json")).json();
+  manifest = await (await fetch("model/manifest.json")).json();
   if (manifest.run === "untrained-test") $("testbanner").hidden = false;
   const bufs = []; let got = 0;
   for (const p of manifest.parts) {
-    const r = await fetch("../model/" + p);
+    const r = await fetch("model/" + p);
     if (!r.ok) throw new Error("Could not download " + p);
     const b = new Uint8Array(await r.arrayBuffer());
     bufs.push(b); got += b.length;
