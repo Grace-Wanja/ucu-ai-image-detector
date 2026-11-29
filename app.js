@@ -99,8 +99,8 @@ function renderPhoto() {
   $("verdictbox").className = "verdict " + VCLASS[r.label];
   $("verdict").textContent = VTEXT[r.label];
   $("score").textContent = (100 * r.p).toFixed(1) + "%";
-  $("vwhy").textContent = r.label === "real" ? `Scores below ${pct(REAL_BELOW)} were real 79% of the time in our tests.`
-    : r.label === "AI-generated" ? `Scores of ${pct(AI_FROM)} and above were AI 81% of the time in our tests.`
+  $("vwhy").textContent = r.label === "real" ? `Scores below ${pct(REAL_BELOW)} were real 75% of the time in our tests.`
+    : r.label === "AI-generated" ? `Scores of ${pct(AI_FROM)} and above were AI 83% of the time in our tests.`
     : "In this range the model was right barely more often than a coin toss.";
   $("vmeans").innerHTML = `<b>What this means.</b> ${{
     "real": "The model found no strong sign that this photo was made by AI. That does not guarantee it is genuine, because some AI images score here too. If it matters, run a reverse image search below.",

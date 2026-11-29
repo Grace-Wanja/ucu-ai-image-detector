@@ -5,7 +5,7 @@
 const SHORT_SIDE = 384, CROP = 224, MEAN = [0.485, 0.456, 0.406], STD = [0.229, 0.224, 0.225];
 const MAX_MB = 25;
 // Fixed verdict zones. Score = estimated probability the image is AI-generated.
-let REAL_BELOW = 0.45, AI_FROM = 0.65;
+let REAL_BELOW = 0.48, AI_FROM = 0.68;
 let session = null, manifest = null;
 const MODEL_BASE = "model/";
 

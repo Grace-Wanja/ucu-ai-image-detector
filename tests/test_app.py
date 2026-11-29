@@ -24,10 +24,10 @@ def test_normal_photo_gets_score_zone_and_explanation(page, files):
     assert 0 <= score <= 100
     verdict = page.inner_text("#verdict").lower()
     assert any(w in verdict for w in ("real", "uncertain", "ai"))
-    # the zone shown must agree with the score and the published zone limits (45% and 65%)
-    if score < 45:
+    # the zone shown must agree with the score and the published zone limits (48% and 68%)
+    if score < 48:
         assert "real" in verdict
-    elif score >= 65:
+    elif score >= 68:
         assert "ai" in verdict
     else:
         assert "uncertain" in verdict
