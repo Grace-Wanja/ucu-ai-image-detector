@@ -15,7 +15,7 @@ git clone https://github.com/Grace-Wanja/ucu-ai-image-detector
 cd ucu-ai-image-detector
 python3 -m http.server 8765
 ```
-Open http://localhost:8765/ . The first visit downloads about 94 MB of model files from the same folder and saves them in the browser, after which it works offline. The live version is at https://mazimacheck.dev .
+Open http://localhost:8765/ . The first visit downloads about 45 MB of model files from the same folder and saves them in the browser, after which it works offline. The live version is at https://mazimacheck.dev .
 
 ## Tests and benchmark
 ```

@@ -4,7 +4,7 @@
 - **User:** a fact-checker, journalist, or any person in Uganda or East Africa who receives a photo or clip (often through WhatsApp or social media) and needs a quick, honest first screening before sharing it.
 - **Task:** estimate how likely a still photo is to be AI-generated, show where in the photo the model's suspicion is highest, and say how reliable that kind of verdict has been on test images.
 - **Decision supported:** triage. "Does this image need extra verification before I share it?" It is a screening aid, not a judge.
-- **Operating environment:** any modern browser on a phone or laptop. Everything runs on the user's device, so photos are never uploaded. First use downloads about 94 MB of model files once, then works offline.
+- **Operating environment:** any modern browser on a phone or laptop. Everything runs on the user's device, so photos are never uploaded. First use downloads about 45 MB of model files once, then works offline.
 
 ## System objectives (what completeness is measured against)
 | # | Objective | How it is verified |

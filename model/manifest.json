@@ -1,14 +1,14 @@
 {
- "model": "resnet50",
- "run": "run_F",
- "threshold": 0.55,
+ "model": "resnet18",
+ "run": "run_G2",
+ "threshold": 0.58,
  "crop": 224,
- "bytes": 93960275,
+ "short_side": 384,
+ "bytes": 44699404,
  "parts": [
   "model.onnx.part0",
   "model.onnx.part1",
   "model.onnx.part2",
-  "model.onnx.part3",
-  "model.onnx.part4"
+  "model.onnx.part3"
  ]
 }
