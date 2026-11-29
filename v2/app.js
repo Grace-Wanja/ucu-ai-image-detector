@@ -72,11 +72,13 @@ async function onPhoto(file) {
   try {
     await ensureModel();
     $("droptext").textContent = "Checking the photo";
+    const t0 = performance.now();
     const result = await analyseFile(file, true);
     const faces = await detectFaces(result.bmp).catch((e) => { console.warn(e); return []; });
     await scoreFaces(result.bmp, faces);
+    const ms = performance.now() - t0;
     if (current && current.bmp && current.bmp.close) current.bmp.close();
-    current = { file, bmp: result.bmp, result, faces, map: null, name: file.name || "pasted photo" };
+    current = { file, bmp: result.bmp, result, faces, map: null, name: file.name || "pasted photo", ms };
     renderPhoto();
     fileFacts(file).then((f) => renderFacts(f)).catch(() => renderFacts({ exif: {}, credentials: false }));
     saveHistory({ kind: "photo", name: current.name, p: result.p, verdict: result.label, w: result.width, h: result.height, thumb: thumbOf(result.bmp) });
@@ -89,6 +91,7 @@ async function onPhoto(file) {
 function renderPhoto() {
   const r = current.result;
   $("p-empty").hidden = true; $("p-result").hidden = false;
+  $("timing").textContent = current.ms ? `Checked on this device in ${(current.ms / 1000).toFixed(1)} s. Nothing was uploaded.` : "";
   const img = $("preview");
   if (img.dataset.url) URL.revokeObjectURL(img.dataset.url);
   img.dataset.url = img.src = URL.createObjectURL(current.file);
@@ -255,7 +258,7 @@ async function runLab() {
     }
     const verdicts = new Set(ps.map(verdictFor)), swing = 100 * (Math.max(...ps) - Math.min(...ps));
     $("labsum").textContent = verdicts.size === 1
-      ? `The verdict held across all five copies. The score moved by ${swing.toFixed(0)} points.`
+      ? `The verdict held across the original and all four re-saved copies. The score moved by ${swing.toFixed(0)} points.`
       : `The verdict changed as the photo was shrunk and compressed, and the score moved by ${swing.toFixed(0)} points. A copy of this photo that has travelled through chat apps could get a different answer from the original.`;
     $("labstate").textContent = "";
   } catch (e) { console.error(e); $("labstate").textContent = "The stress test could not finish on this photo."; }
