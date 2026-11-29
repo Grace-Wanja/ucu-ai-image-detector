@@ -4,7 +4,7 @@
   --bg:#F2F4EF; --panel:#FBFCFA; --panel2:#E6EAE1; --line:#D3D9CD; --stage:#10241A;
   --ink:#0B0F1F; --soft:#2B3150; --mute:#4B5169; --gold:#E9B449; --pale:#FAE89E; --lime:#91C73D; --cream:#0B0F1F;
   --green:#0E7A2B; --deep:#05081A; --night2:#0B1230; --oncream:#FFFFFF;
-  --real:#0E7A2B; --ai:#C4161C; --warn:#8A5A00; --warnbg:#FFF3D1; --night:#0B0F1F; --navy:#FFFFFF;
+  --real:#0E7A2B; --ai:#C4161C; --mistake:#D9650F; --warn:#8A5A00; --warnbg:#FFF3D1; --night:#0B0F1F; --navy:#FFFFFF;
   --display:"Archivo",system-ui,-apple-system,"Segoe UI",sans-serif;
   --body:"Inter",system-ui,-apple-system,"Segoe UI",sans-serif;
   --mono:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace;
@@ -148,13 +148,13 @@ input[type=number]{width:6em}
 .cm th{font-weight:600;font-size:.85rem;color:var(--mute);padding:6px 8px;text-align:center}.cm tbody th{text-align:right}
 .cm td{min-width:86px;height:58px;text-align:center;font:800 1.3rem var(--display);border-radius:6px}
 .cm td.good{background:color-mix(in srgb,var(--real) calc(var(--a)*60% + 10%),transparent)}
-.cm td.bad{background:color-mix(in srgb,var(--ai) calc(var(--a)*60% + 10%),transparent)}
+.cm td.bad{background:color-mix(in srgb,var(--mistake) calc(var(--a)*60% + 10%),transparent)}
 .gt,.zt,.rt{border-collapse:collapse;font-size:.94rem;width:100%}
 .gt th,.gt td,.zt th,.zt td,.rt th,.rt td{padding:9px 12px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
 .zt th,.gt th,.rt th{color:var(--mute);font:500 .72rem var(--mono);letter-spacing:.06em;text-transform:uppercase}
 .tablewrap{max-height:420px;overflow:auto;border:1px solid var(--line);border-radius:8px}
 .rt th{position:sticky;top:0;background:var(--navy)}
-.rt tr.wrong td:last-child{color:var(--ai);font-weight:700}.rt tr.uncertain td:last-child{color:var(--warn);font-weight:700}.rt tr.correct td:last-child{color:var(--real)}
+.rt tr.wrong td:last-child{color:var(--mistake);font-weight:700}.rt tr.uncertain td:last-child{color:var(--warn);font-weight:700}.rt tr.correct td:last-child{color:var(--real)}
 
 /* ---------- video ---------- */
 #vchart{width:100%;height:auto;background:var(--panel);border:1px solid var(--line);border-radius:10px;cursor:pointer;margin-top:10px}

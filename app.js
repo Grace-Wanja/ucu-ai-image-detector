@@ -139,7 +139,7 @@ function renderFaces() {
   const nf = faces.length === 1 ? "face" : "faces";
   if (forgedNet) {
     const v = faces.map((f) => faceVerdict(f.p)), bad = v.filter((x) => x === "forged").length, unsure = v.filter((x) => x === "uncertain").length;
-    $("facetext").textContent = `${faces.length} ${nf} found. ${bad} matched the face-swap pattern this model was trained on, ${unsure} uncertain. This check recognises one style of face swap. Other kinds of fake can pass it, so a clear result is not proof.` + (faces.length > 12 ? " Only the first 12 were scored." : "");
+    $("facetext").textContent = `${faces.length} ${nf} found. Experimental face check: ${bad} flagged, ${unsure} uncertain. It recognises one style of face swap and sometimes flags real faces, so treat it as a hint only.` + (faces.length > 12 ? " Only the first 12 were scored." : "");
   } else $("facetext").textContent = `${faces.length} ${nf} found. A face-level forgery check is still being trained, so these faces do not have their own score yet.`;
   const shown = faces.slice(0, 12);
   $("facelist").innerHTML = shown.map((f, i) => `<figure class="face"><img src="${faceCrop(current.bmp, f)}" alt="Face ${i + 1}"><b>Face ${i + 1}</b><br>${Math.round(f.w)} x ${Math.round(f.h)} px${Math.min(f.w, f.h) < 64 ? ", small" : ""}${faceChip(f)}</figure>`).join("") + (faces.length > shown.length ? `<p class="small">Showing the first ${shown.length}. All ${faces.length} are boxed on the photo.</p>` : "");
@@ -148,7 +148,7 @@ function renderFaces() {
 const FACECOL = { real: "#0E7A2B", forged: "#C4161C", uncertain: "#E9B449" };
 function faceChip(f) {
   const v = faceVerdict(f.p); if (!v) return "";
-  return `<br><span class="tag ${{ real: "real", forged: "ai", uncertain: "unsure" }[v]}">${{ real: "No swap pattern", forged: "Swap pattern", uncertain: "Uncertain" }[v]} ${(100 * f.p).toFixed(0)}%</span>`;
+  return `<br><span class="tag ${{ real: "real", forged: "ai", uncertain: "unsure" }[v]}">${{ real: "Not flagged", forged: "Flagged (experimental)", uncertain: "Uncertain" }[v]} ${(100 * f.p).toFixed(0)}%</span>`;
 }
 function drawFaces() {
   const faces = current && current.faces, img = $("preview");
@@ -321,7 +321,7 @@ async function onVideo(file) {
     const withFaces = vPoints.filter((x) => x.faces > 0).length, most = Math.max(...vPoints.map((x) => x.faces));
     $("vvwhy").textContent = `${hot} of ${ps.length} frames read as likely AI. Highest frame ${(100 * Math.max(...ps)).toFixed(0)}%, lowest ${(100 * Math.min(...ps)).toFixed(0)}%. ` +
       (faceSession ? (withFaces ? `Faces were found in ${withFaces} of ${ps.length} frames (up to ${most} at once).` : "No faces were found in these frames.") : "") +
-      (forgedNet && withFaces ? ` A face matched the swap pattern in ${vPoints.filter((x) => x.worst != null && faceVerdict(x.worst) === "forged").length} frames.` : "");
+      (forgedNet && withFaces ? ` The experimental face check flagged a face in ${vPoints.filter((x) => x.worst != null && faceVerdict(x.worst) === "forged").length} frames. It sometimes flags real faces.` : "");
     $("vstate").textContent = run === vRun ? "Done" : "Stopped";
     saveHistory({ kind: "video", name: file.name || "recorded clip", p: mean, verdict: v, w: video.videoWidth, h: video.videoHeight, thumb: vPoints[Math.floor(vPoints.length / 2)].thumb });
   } catch (e) {

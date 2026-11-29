@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=12">
+<link rel="stylesheet" href="style.css?v=13">
 </head>
 <body>
 <a class="skip" href="#main">Skip to the app</a>
@@ -74,13 +74,13 @@
         </button>
         <button type="button" class="card" data-go="pick">
           <svg class="art a-face" viewBox="0 0 160 100" aria-hidden="true"><rect width="160" height="100" rx="8" fill="#DCEBDD"/><g fill="#B3CDB8"><circle cx="58" cy="50" r="19"/><circle cx="108" cy="46" r="15"/></g><g fill="#0B0F1F"><circle cx="51" cy="47" r="2.5"/><circle cx="65" cy="47" r="2.5"/><circle cx="102" cy="43" r="2.2"/><circle cx="114" cy="43" r="2.2"/></g><g fill="none" stroke-width="3"><rect class="bx" x="34" y="26" width="48" height="48" stroke="#0E7A2B" pathLength="100"/><rect class="bx b2" x="88" y="30" width="40" height="40" stroke="#C98A12" pathLength="100"/></g></svg>
-          <h3>Face finder</h3>
+          <h3>Face finder (experimental)</h3>
           <p>Every face is boxed on the photo and gets its own check for face-swap patterns.</p>
           <span class="go">Find faces in a photo</span>
         </button>
         <a class="card" href="#video">
           <svg class="art a-video" viewBox="0 0 160 100" aria-hidden="true"><rect width="160" height="100" rx="8" fill="#DCEBDD"/><path d="M14 70 L36 62 L58 66 L80 40 L102 48 L124 26 L146 34" fill="none" stroke="#0E7A2B" stroke-width="3" stroke-linejoin="round"/><path d="M14 84h132" stroke="#B3CDB8" stroke-width="2"/><g class="head"><path d="M0 14v72" stroke="#C98A12" stroke-width="2.5"/><circle cy="14" r="5" fill="#C98A12"/></g></svg>
-          <h3>Video timeline</h3>
+          <h3>Video timeline (experimental)</h3>
           <p>Frames are pulled from a clip and scored, so you can see where the score rises and jump straight there.</p>
           <span class="go">Check a video</span>
         </a>
@@ -158,7 +158,7 @@
   <h1>Check a <span class="mark">video</span></h1>
   <p class="lede">MazimaCheck pulls still frames from the clip, scores each one, and draws the score across time so you can see where it rises.</p>
   </div>
-  <p class="caution">Each frame is scored by the photo model, and faces are checked separately. Video compression weakens the signal, so use the timeline to find moments worth a closer look.</p>
+  <p class="caution">This part is experimental. Each frame is scored by the photo model, and faces are checked separately. Video compression weakens the signal, so use the timeline to find moments worth a closer look.</p>
   <div class="dropbtns">
     <label class="pill gold">Choose a video<input id="vfile" type="file" accept="video/*" hidden></label>
     <label class="inline">Frames to check <select id="vcount"><option>8</option><option selected>16</option><option>32</option></select></label>
@@ -313,7 +313,7 @@
 <script src="ort/ort.wasm.min.js"></script>
 <script src="engine.js?v=6"></script>
 <script src="faces.js?v=4"></script>
-<script src="app.js?v=17"></script>
+<script src="app.js?v=18"></script>
 <script src="batch.js?v=1"></script>
 </body>
 </html>
