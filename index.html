@@ -74,8 +74,8 @@
         </button>
         <button type="button" class="card" data-go="pick">
           <svg class="art a-face" viewBox="0 0 160 100" aria-hidden="true"><rect width="160" height="100" rx="8" fill="#DCEBDD"/><g fill="#B3CDB8"><circle cx="58" cy="50" r="19"/><circle cx="108" cy="46" r="15"/></g><g fill="#0B0F1F"><circle cx="51" cy="47" r="2.5"/><circle cx="65" cy="47" r="2.5"/><circle cx="102" cy="43" r="2.2"/><circle cx="114" cy="43" r="2.2"/></g><g fill="none" stroke-width="3"><rect class="bx" x="34" y="26" width="48" height="48" stroke="#0E7A2B" pathLength="100"/><rect class="bx b2" x="88" y="30" width="40" height="40" stroke="#C98A12" pathLength="100"/></g></svg>
-          <h3>Face finder (experimental)</h3>
-          <p>Every face is boxed on the photo and gets its own check for face-swap patterns.</p>
+          <h3>Face finder</h3>
+          <p>Every face in the photo is found and boxed, so you can see who and what is in the frame.</p>
           <span class="go">Find faces in a photo</span>
         </button>
         <a class="card" href="#video">
@@ -158,7 +158,7 @@
   <h1>Check a <span class="mark">video</span></h1>
   <p class="lede">MazimaCheck pulls still frames from the clip, scores each one, and draws the score across time so you can see where it rises.</p>
   </div>
-  <p class="caution">This part is experimental. Each frame is scored by the photo model, and faces are checked separately. Video compression weakens the signal, so use the timeline to find moments worth a closer look.</p>
+  <p class="caution">This part is experimental. Each frame is scored by the photo model. Video compression weakens the signal, so use the timeline to find moments worth a closer look.</p>
   <div class="dropbtns">
     <label class="pill gold">Choose a video<input id="vfile" type="file" accept="video/*" hidden></label>
     <label class="inline">Frames to check <select id="vcount"><option>8</option><option selected>16</option><option>32</option></select></label>
@@ -291,8 +291,8 @@
   </div>
 
   <div class="panel">
-    <h2>How faces are checked</h2>
-    <p>A compact face finder locates every face and boxes it on the photo. Each face is cut out as a square and scored by a second network trained on OpenForensics, a public set of real and face-swapped photos. It recognises that style of face swap. Faces made with other tools can pass it, so a clear face result is not proof on its own.</p>
+    <h2>How faces are found</h2>
+    <p>A compact face finder locates every face and boxes it on the photo. It does not judge faces on their own, because the photo's verdict covers the whole picture.</p>
   </div>
 
   <div class="panel">
@@ -313,7 +313,7 @@
 <script src="ort/ort.wasm.min.js"></script>
 <script src="engine.js?v=6"></script>
 <script src="faces.js?v=4"></script>
-<script src="app.js?v=18"></script>
+<script src="app.js?v=19"></script>
 <script src="batch.js?v=1"></script>
 </body>
 </html>

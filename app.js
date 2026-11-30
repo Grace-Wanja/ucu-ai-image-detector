@@ -26,7 +26,7 @@ function startModel() {
     $("modelstate").textContent = fromDevice ? "Opening the saved model" : `Downloading the model, ${Math.round(100 * frac)}%`;
   }).then(async (info) => {
     await loadFaces().catch((e) => console.warn("face finder unavailable", e));
-    await loadForged().catch((e) => console.warn("forged-face model unavailable", e));
+    // The face-swap model is not loaded: it flagged real faces too often to show to users (see the report).
     $("modelstate").textContent = info.fromDevice ? "Model ready (saved on this device)" : "Model ready and saved for next time";
     $("statefill").style.width = "100%";
     drawGauge();
@@ -140,7 +140,7 @@ function renderFaces() {
   if (forgedNet) {
     const v = faces.map((f) => faceVerdict(f.p)), bad = v.filter((x) => x === "forged").length, unsure = v.filter((x) => x === "uncertain").length;
     $("facetext").textContent = `${faces.length} ${nf} found. Experimental face check: ${bad} flagged, ${unsure} uncertain. It recognises one style of face swap and sometimes flags real faces, so treat it as a hint only.` + (faces.length > 12 ? " Only the first 12 were scored." : "");
-  } else $("facetext").textContent = `${faces.length} ${nf} found. A face-level forgery check is still being trained, so these faces do not have their own score yet.`;
+  } else $("facetext").textContent = `${faces.length} ${nf} found. The boxes show where the face finder looked. It does not judge faces on their own: the verdict above covers the whole photo.`;
   const shown = faces.slice(0, 12);
   $("facelist").innerHTML = shown.map((f, i) => `<figure class="face"><img src="${faceCrop(current.bmp, f)}" alt="Face ${i + 1}"><b>Face ${i + 1}</b><br>${Math.round(f.w)} x ${Math.round(f.h)} px${Math.min(f.w, f.h) < 64 ? ", small" : ""}${faceChip(f)}</figure>`).join("") + (faces.length > shown.length ? `<p class="small">Showing the first ${shown.length}. All ${faces.length} are boxed on the photo.</p>` : "");
   drawFaces();
