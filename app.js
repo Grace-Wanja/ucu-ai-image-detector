@@ -25,8 +25,6 @@ function startModel() {
     $("statefill").style.width = Math.round(100 * frac) + "%";
     $("modelstate").textContent = fromDevice ? "Opening the saved model" : `Downloading the model, ${Math.round(100 * frac)}%`;
   }).then(async (info) => {
-    await loadFaces().catch((e) => console.warn("face finder unavailable", e));
-    // The face-swap model is not loaded: it flagged real faces too often to show to users (see the report).
     $("modelstate").textContent = info.fromDevice ? "Model ready (saved on this device)" : "Model ready and saved for next time";
     $("statefill").style.width = "100%";
     drawGauge();
@@ -74,8 +72,7 @@ async function onPhoto(file) {
     $("droptext").textContent = "Checking the photo";
     const t0 = performance.now();
     const result = await analyseFile(file, true);
-    const faces = await detectFaces(result.bmp).catch((e) => { console.warn(e); return []; });
-    await scoreFaces(result.bmp, faces);
+    const faces = [];
     const ms = performance.now() - t0;
     if (current && current.bmp && current.bmp.close) current.bmp.close();
     current = { file, bmp: result.bmp, result, faces, map: null, name: file.name || "pasted photo", ms };
@@ -131,7 +128,8 @@ function faceCrop(bmp, f, height = 84) {
 function renderFaces() {
   const faces = current.faces || [], c = $("facecanvas");
   c.width = c.height = 0;
-  if (!faceSession) { $("facetext").textContent = "The face finder did not load, so faces were not looked for."; $("facelist").innerHTML = ""; return; }
+  if (!faceSession) { return; }
+  if (false) { $("facetext").textContent = "The face finder did not load, so faces were not looked for."; $("facelist").innerHTML = ""; return; }
   if (!faces.length) {
     $("facetext").textContent = "No faces found. Small or turned-away faces can be missed.";
     $("facelist").innerHTML = ""; return;
@@ -299,14 +297,13 @@ async function onVideo(file) {
       g.drawImage(video, 0, 0);
       const bmp = await createImageBitmap(c);
       const { p } = await scoreBitmap(bmp);
-      const faces = await detectFaces(bmp).catch(() => []);
-      await scoreFaces(bmp, faces, 6);
+      const faces = [];
       if (run !== vRun) { bmp.close && bmp.close(); break; }
       const fp = faces.map((x) => x.p).filter((x) => x != null), worst = fp.length ? Math.max(...fp) : null;
       const pt = { t, p, faces: faces.length, worst, thumb: thumbOf(bmp, 184, faces) }; bmp.close && bmp.close();
       vPoints.push(pt); drawChart(dur);
       const v = verdictFor(p), b = document.createElement("button");
-      b.className = VCLASS[v]; b.innerHTML = `<img src="${pt.thumb}" alt="Frame at ${t.toFixed(1)} seconds">${t.toFixed(1)} s, ${(100 * p).toFixed(0)}%<small>${faces.length} ${faces.length === 1 ? "face" : "faces"}${worst != null ? ", top face " + (100 * worst).toFixed(0) + "%" : ""}</small>`;
+      b.className = VCLASS[v]; b.innerHTML = `<img src="${pt.thumb}" alt="Frame at ${t.toFixed(1)} seconds">${t.toFixed(1)} s, ${(100 * p).toFixed(0)}%`;
       b.addEventListener("click", () => { video.currentTime = t; });
       $("vframes").appendChild(b);
       $("vstate").textContent = `Checked frame ${i + 1} of ${n}`;
@@ -320,8 +317,7 @@ async function onVideo(file) {
     $("vscore").innerHTML = `<span>${(100 * mean).toFixed(1)}%</span> average AI score over ${ps.length} frames`;
     const withFaces = vPoints.filter((x) => x.faces > 0).length, most = Math.max(...vPoints.map((x) => x.faces));
     $("vvwhy").textContent = `${hot} of ${ps.length} frames read as likely AI. Highest frame ${(100 * Math.max(...ps)).toFixed(0)}%, lowest ${(100 * Math.min(...ps)).toFixed(0)}%. ` +
-      (faceSession ? (withFaces ? `Faces were found in ${withFaces} of ${ps.length} frames (up to ${most} at once).` : "No faces were found in these frames.") : "") +
-      (forgedNet && withFaces ? ` The experimental face check flagged a face in ${vPoints.filter((x) => x.worst != null && faceVerdict(x.worst) === "forged").length} frames. It sometimes flags real faces.` : "");
+      "";
     $("vstate").textContent = run === vRun ? "Done" : "Stopped";
     saveHistory({ kind: "video", name: file.name || "recorded clip", p: mean, verdict: v, w: video.videoWidth, h: video.videoHeight, thumb: vPoints[Math.floor(vPoints.length / 2)].thumb });
   } catch (e) {

@@ -84,7 +84,6 @@ async function runBatch() {
     const done = i + 1, el = (performance.now() - t0) / 1000;
     $("bbar").style.width = (100 * done / todo.length) + "%";
     $("btext").textContent = `Checked ${done} of ${todo.length}. About ${fmtTime(el / done * (todo.length - done))} left.`;
-    if (done % 5 === 0 || done === todo.length) renderBatch(false);
     await new Promise((r) => setTimeout(r, 0));
   }
   $("btext").textContent = (batchStop ? "Stopped. " : "Done. ") + `${batchResults.length} images checked in ${fmtTime((performance.now() - t0) / 1000)}.`;
@@ -136,7 +135,7 @@ function renderBatch(final) {
   if (lab.length) {
     const s = stats(lab); const thr = manifest.threshold;
     $("bsum").innerHTML =
-      `<div><b>${(100 * s.acc).toFixed(1)}%</b><span>accuracy at the ${thr} decision line</span></div>` +
+      `<div><b>${(100 * s.acc).toFixed(1)}%</b><span>accuracy at the ${Math.round(thr*100)}% decision line</span></div>` +
       `<div><b>${s.macro.toFixed(3)}</b><span>macro-F1 (same measure as the notebook)</span></div>` +
       `<div><b>${s.auc == null ? "n/a" : s.auc.toFixed(3)}</b><span>ROC-AUC</span></div>` +
       `<div><b>${(100 * s.unc / s.n).toFixed(0)}%</b><span>of images fall in the uncertain zone</span></div>` +

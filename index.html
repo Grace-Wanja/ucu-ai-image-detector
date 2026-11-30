@@ -72,12 +72,6 @@
           <p>See which parts of the photo push the score up, tile by tile.</p>
           <span class="go">Try it on a photo</span>
         </button>
-        <button type="button" class="card" data-go="pick">
-          <svg class="art a-face" viewBox="0 0 160 100" aria-hidden="true"><rect width="160" height="100" rx="8" fill="#DCEBDD"/><g fill="#B3CDB8"><circle cx="58" cy="50" r="19"/><circle cx="108" cy="46" r="15"/></g><g fill="#0B0F1F"><circle cx="51" cy="47" r="2.5"/><circle cx="65" cy="47" r="2.5"/><circle cx="102" cy="43" r="2.2"/><circle cx="114" cy="43" r="2.2"/></g><g fill="none" stroke-width="3"><rect class="bx" x="34" y="26" width="48" height="48" stroke="#0E7A2B" pathLength="100"/><rect class="bx b2" x="88" y="30" width="40" height="40" stroke="#C98A12" pathLength="100"/></g></svg>
-          <h3>Face finder</h3>
-          <p>Every face in the photo is found and boxed, so you can see who and what is in the frame.</p>
-          <span class="go">Find faces in a photo</span>
-        </button>
         <a class="card" href="#video">
           <svg class="art a-video" viewBox="0 0 160 100" aria-hidden="true"><rect width="160" height="100" rx="8" fill="#DCEBDD"/><path d="M14 70 L36 62 L58 66 L80 40 L102 48 L124 26 L146 34" fill="none" stroke="#0E7A2B" stroke-width="3" stroke-linejoin="round"/><path d="M14 84h132" stroke="#B3CDB8" stroke-width="2"/><g class="head"><path d="M0 14v72" stroke="#C98A12" stroke-width="2.5"/><circle cy="14" r="5" fill="#C98A12"/></g></svg>
           <h3>Video timeline (experimental)</h3>
@@ -134,9 +128,7 @@
       <p class="means" id="vmeans"></p>
       <ul id="notes" class="notes"></ul>
 
-      <h2>Faces</h2>
-      <p id="facetext" class="small"></p>
-      <div id="facelist" class="faces"></div>
+      <div hidden><p id="facetext"></p><div id="facelist"></div></div>
 
       <h2>What the file says</h2>
       <dl id="facts" class="facts"></dl>
@@ -158,7 +150,7 @@
   <h1>Check a <span class="mark">video</span></h1>
   <p class="lede">MazimaCheck pulls still frames from the clip, scores each one, and draws the score across time so you can see where it rises.</p>
   </div>
-  <p class="caution">This part is experimental. Each frame is scored by the photo model. Video compression weakens the signal, so use the timeline to find moments worth a closer look.</p>
+  <p class="caution">Experimental. Each frame is checked like a photo, and the chart shows how the score changes through the clip. Video is heavily compressed, which hides the traces the model looks for, so treat this as a guide to which moments to look at again, not a verdict on the whole video.</p>
   <div class="dropbtns">
     <label class="pill gold">Choose a video<input id="vfile" type="file" accept="video/*" hidden></label>
     <label class="inline">Frames to check <select id="vcount"><option>8</option><option selected>16</option><option>32</option></select></label>
@@ -189,8 +181,8 @@
   </div>
 
   <div class="panel">
-    <h2>Chat-app stress test</h2>
-    <p>Chat apps shrink and re-compress photos. This test re-saves your photo at four strengths and scores each copy beside the original, so you can watch the verdict move. The settings are our approximation of what chat apps do, not their exact recipe.</p>
+<h2>Chat-app stress test</h2>
+    <p>Apps like WhatsApp shrink and compress photos before sending them, and that can erase the traces the model relies on. This test takes the photo you just checked, saves it again at four increasingly harsh settings, and scores every copy next to the original. If the score barely moves, the verdict survives sharing. If it drops a lot, a photo that went through a chat app may be judged less reliably. The settings are our approximation of what chat apps do, not their exact recipe.</p>
     <p id="labneed" class="hint">Check a photo in the Photo tab first, then come back here.</p>
     <div id="labgo" hidden>
       <button id="labrun" class="pill gold">Run the stress test on the current photo</button>
@@ -260,7 +252,7 @@
         </div>
         <div class="rtext" aria-live="polite">
           <div data-for="real"><h3>Likely real</h3><p>AI score below <span class="zr">30%</span>. On our 941 test images, 84% of photos that scored here were real.</p></div>
-          <div data-for="unsure" hidden><h3>Uncertain</h3><p>AI score from <span class="zr">30%</span> to under <span class="za">50%</span>. The model is close to a coin toss in this range, so MazimaCheck tells you so and points you to a reverse image search.</p></div>
+          <div data-for="unsure" hidden><h3>Uncertain</h3><p>AI score from <span class="zr">30%</span> to under <span class="za">50%</span>. The model's own cut-off, 40%, sits in the middle of this range, and it is close to a coin toss here, so MazimaCheck tells you so and points you to a reverse image search.</p></div>
           <div data-for="ai" hidden><h3>Likely AI-generated</h3><p>AI score of <span class="za">50%</span> and above. On our 941 test images, 78% of photos that scored here were AI-generated.</p></div>
         </div>
       </div>
@@ -291,11 +283,6 @@
   </div>
 
   <div class="panel">
-    <h2>How faces are found</h2>
-    <p>A compact face finder locates every face and boxes it on the photo. It does not judge faces on their own, because the photo's verdict covers the whole picture.</p>
-  </div>
-
-  <div class="panel">
     <h2>Good to know</h2>
     <ul>
       <li>MazimaCheck is a screening aid, not proof. Check anything important with a second source, such as a reverse image search.</li>
@@ -313,7 +300,7 @@
 <script src="ort/ort.wasm.min.js"></script>
 <script src="engine.js?v=6"></script>
 <script src="faces.js?v=4"></script>
-<script src="app.js?v=19"></script>
-<script src="batch.js?v=1"></script>
+<script src="app.js?v=20"></script>
+<script src="batch.js?v=2"></script>
 </body>
 </html>
