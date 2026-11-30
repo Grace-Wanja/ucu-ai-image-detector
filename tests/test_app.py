@@ -199,3 +199,20 @@ def test_several_photos_in_the_main_picker_go_to_the_batch_test(page, files, tmp
     page.set_input_files("#file", [str(a), str(b)])
     page.wait_for_selector("#bfound:not([hidden])")
     assert page.is_visible("#v-lab") and "Found 2 images" in page.text_content("#bfound")
+
+
+def test_back_button_on_result_returns_to_start(page, files):
+    pick(page, files["normal"]); wait_result(page)
+    page.click("#backbtn")
+    page.wait_for_selector("#p-empty:not([hidden])")
+
+
+def test_browser_back_leaves_the_result(page, files):
+    pick(page, files["normal"]); wait_result(page)
+    page.go_back()
+    page.wait_for_selector("#p-empty:not([hidden])")
+
+
+def test_batch_card_opens_the_batch_test(page):
+    page.click("#cardbatch")
+    assert page.is_visible("#batch")

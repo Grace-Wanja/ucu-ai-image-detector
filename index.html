@@ -12,7 +12,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;600;700;800;900&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=14">
+<link rel="stylesheet" href="style.css?v=15">
 </head>
 <body>
 <a class="skip" href="#main">Skip to the app</a>
@@ -78,13 +78,14 @@
           <p>Shrink and compress a photo the way messaging apps do, and watch whether the verdict holds.</p>
           <span class="go">Test a photo</span>
         </button>
-        <a class="card" href="#about">
-          <svg class="art a-priv" viewBox="0 0 160 100" aria-hidden="true"><rect width="160" height="100" rx="8" fill="#DCEBDD"/><rect x="58" y="12" width="44" height="76" rx="7" fill="#fff" stroke="#0E7A2B" stroke-width="2.5"/><path class="tick" d="M68 50l9 9 16-18" fill="none" stroke="#C98A12" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" pathLength="100"/><g class="waves" fill="none" stroke="#B3CDB8" stroke-width="2.5" stroke-linecap="round"><path d="M40 36q-8 14 0 28"/><path d="M120 36q8 14 0 28"/></g></svg>
-          <h3>Private, and works offline</h3>
-          <p>Photos never leave your device. Your past checks are kept on it too, and the app runs without internet after the first load.</p>
-          <span class="go">How it works</span>
-        </a>
+        <button type="button" class="card" id="cardbatch">
+          <svg class="art a-batch" viewBox="0 0 160 100" aria-hidden="true"><rect width="160" height="100" rx="8" fill="#DCEBDD"/><g fill="#fff" stroke="#0E7A2B" stroke-width="2"><rect class="b1" x="14" y="18" width="24" height="20" rx="2"/><rect class="b2" x="44" y="18" width="24" height="20" rx="2"/><rect class="b3" x="74" y="18" width="24" height="20" rx="2"/><rect class="b4" x="14" y="44" width="24" height="20" rx="2"/><rect class="b5" x="44" y="44" width="24" height="20" rx="2"/><rect class="b6" x="74" y="44" width="24" height="20" rx="2"/><rect class="b7" x="14" y="70" width="24" height="20" rx="2"/><rect class="b8" x="44" y="70" width="24" height="20" rx="2"/><rect class="b9" x="74" y="70" width="24" height="20" rx="2"/></g><g><rect x="108" y="30" width="20" height="20" rx="2" fill="#0E7A2B"/><rect x="130" y="30" width="20" height="20" rx="2" fill="#F2C9A8"/><rect x="108" y="52" width="20" height="20" rx="2" fill="#F2C9A8"/><rect x="130" y="52" width="20" height="20" rx="2" fill="#0E7A2B"/></g></svg>
+          <h3>Batch test</h3>
+          <p>Check a whole folder of photos at once and get one final score sheet, with a confusion matrix if the photos are labelled.</p>
+          <span class="go">Check many photos</span>
+        </button>
       </div>
+      <p class="privline">Private, and works offline: photos never leave your device, your past checks stay on it, and the app runs without internet after the first load. <a href="#about">How it works</a></p>
     </section>
 
 
@@ -104,6 +105,7 @@
         <div class="ends"><span>0%</span><span>100% AI score</span></div>
       </div>
       <div class="traybar">
+        <button id="backbtn" class="pill line">Back</button>
         <button id="mapbtn" class="pill line">Show the suspicion map</button>
         <label class="pill line">Check another photo<input id="file2" type="file" accept="image/*" hidden></label>
         <span id="mapstate" class="hint" role="status"></span>
@@ -160,14 +162,15 @@
 
   <div class="panel" id="batch">
     <h2>Batch test</h2>
-    <p>For evaluators: score a whole set of photos automatically and get the confusion matrix. Labels are read from a <code>labels.csv</code> (columns <code>filename,label</code>, optional <code>role,generator,p_fake</code>) or from folders named <code>real</code> and <code>ai</code>.</p>
+    <p>Score many photos at once and get one final result. Choose a folder with two subfolders named <code>real</code> and <code>ai</code> and you also get accuracy and a confusion matrix. Photos without labels still get a score and a verdict each.</p>
     <div class="dropbtns">
       <label class="pill line">Choose a folder<input id="bfolder" type="file" webkitdirectory multiple hidden></label>
-      <label class="pill line">Or choose files, with labels.csv<input id="bfiles" type="file" multiple accept="image/*,.csv" hidden></label>
+      <label class="pill line">Or choose photos<input id="bfiles" type="file" multiple accept="image/*,.csv" hidden></label>
     </div>
+    <p class="small">Advanced: instead of subfolders, you can include a <code>labels.csv</code> file with columns <code>filename,label</code> among the chosen photos. You do not need it if your folders are named real and ai.</p>
     <p id="bfound" class="hint" hidden></p>
     <div class="brow">
-      <label>Check at most <input id="blimit" type="number" min="1" value="1"> images</label>
+      <label>Check at most <input id="blimit" type="number" min="1" placeholder="all"> images</label>
       <button id="brun" class="pill gold" disabled>Start</button>
       <button id="bstop" class="pill line" hidden>Stop</button>
     </div>
@@ -265,7 +268,7 @@
 
 <script src="ort/ort.wasm.min.js"></script>
 <script src="engine.js?v=6"></script>
-<script src="app.js?v=24"></script>
+<script src="app.js?v=25"></script>
 <script src="batch.js?v=3"></script>
 </body>
 </html>

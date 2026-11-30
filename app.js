@@ -92,6 +92,7 @@ async function onPhoto(file) {
 
 function renderPhoto() {
   const r = current.result;
+  if (!(history.state && history.state.res)) history.pushState({ res: 1 }, "", "#photo");
   $("p-empty").hidden = true; $("p-result").hidden = false;
   $("timing").textContent = current.ms ? `Checked on this device in ${(current.ms / 1000).toFixed(1)} s. Nothing was uploaded.` : "";
   const img = $("preview");
@@ -290,7 +291,12 @@ document.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click"
 $("file3").addEventListener("change", (e) => { after = "lab"; onPhoto(e.target.files[0]); e.target.value = ""; });
 $("file4").addEventListener("change", (e) => { after = "lab"; onPhoto(e.target.files[0]); e.target.value = ""; });
 // the logo returns to the start screen
-document.querySelector(".brand").addEventListener("click", (e) => { e.preventDefault(); show("photo"); $("p-result").hidden = true; $("p-empty").hidden = false; });
+function goStart() { show("photo"); $("p-result").hidden = true; $("p-empty").hidden = false; }
+document.querySelector(".brand").addEventListener("click", (e) => { e.preventDefault(); goStart(); });
+$("backbtn").addEventListener("click", () => { if (history.state && history.state.res) history.back(); else goStart(); });
+$("cardbatch").addEventListener("click", () => openBatch(null));
+// the phone's back button leaves a result and returns to the start screen
+window.addEventListener("popstate", () => { if (!$("p-result").hidden && !(history.state && history.state.res)) goStart(); });
 (function () {
   const band = document.querySelector(".rband"); if (!band) return;
   const pin = $("rpin"), tabs = [...band.querySelectorAll(".z")];

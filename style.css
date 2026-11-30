@@ -196,8 +196,8 @@ input[type=number]{width:6em}
 .shout{font:900 clamp(1.6rem,3.2vw,2.4rem)/1 var(--display);letter-spacing:-.01em;text-transform:uppercase;margin:0}
 .sub{margin:8px 0 22px;color:var(--mute)}
 .how,.read{margin-top:clamp(40px,6vw,76px)}
-.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
-@media (max-width:1000px){.cards{grid-template-columns:repeat(2,1fr)}}
+.cards{display:grid;grid-template-columns:repeat(4,1fr);gap:18px}
+@media (max-width:1100px){.cards{grid-template-columns:repeat(2,1fr)}}
 @media (max-width:620px){.cards{grid-template-columns:1fr}}
 .card{display:flex;flex-direction:column;text-align:left;font:inherit;color:inherit;text-decoration:none;cursor:pointer;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:14px 14px 18px;transition:transform .18s,box-shadow .18s,border-color .18s}
 .card:hover,.card:focus-visible{transform:translateY(-6px);border-color:var(--green);box-shadow:0 18px 36px -18px rgba(14,122,43,.5)}
@@ -214,7 +214,7 @@ input[type=number]{width:6em}
 @keyframes draw{0%{stroke-dashoffset:100}45%,85%{stroke-dashoffset:0}100%{stroke-dashoffset:100}}
 .a-video .head{animation:play 4s linear infinite}
 @keyframes play{from{transform:translateX(14px)}to{transform:translateX(146px)}}
-.a-stress rect{transform-box:fill-box;transform-origin:center;animation:squash 3.2s ease-in-out infinite}.a-stress .s2{animation-delay:.3s}.a-stress .s3{animation-delay:.6s}.a-stress .s4{animation-delay:.9s}
+.a-stress g rect{transform-box:fill-box;transform-origin:center;animation:squash 3.2s ease-in-out infinite}.a-stress .s2{animation-delay:.3s}.a-stress .s3{animation-delay:.6s}.a-stress .s4{animation-delay:.9s}
 @keyframes squash{0%,100%{transform:scale(1)}50%{transform:scale(.82)}}
 .a-priv .tick{stroke-dasharray:100;animation:draw 3.4s ease-in-out infinite}.a-priv .waves{animation:tile 2.4s ease-in-out infinite}
 .reader{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:clamp(18px,3vw,30px)}
@@ -242,3 +242,7 @@ body.res .top{position:relative;background:linear-gradient(112deg,#0F5330 0%,#0A
 /* plain number box: no up/down arrows */
 input[type=number]{-moz-appearance:textfield;appearance:textfield}
 input[type=number]::-webkit-outer-spin-button,input[type=number]::-webkit-inner-spin-button{-webkit-appearance:none;margin:0}
+
+.privline{margin:22px 0 0;padding:14px 18px;border-left:4px solid var(--green);background:var(--panel);border-radius:0 10px 10px 0;color:var(--mute);font-size:.96rem}
+.privline a{color:var(--green);font-weight:700}
+.a-batch g:first-of-type rect{animation:tile 2.6s ease-in-out infinite}.a-batch .b2,.a-batch .b6{animation-delay:.3s}.a-batch .b4,.a-batch .b8{animation-delay:.6s}.a-batch .b3,.a-batch .b9{animation-delay:.9s}
