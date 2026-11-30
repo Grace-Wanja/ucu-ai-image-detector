@@ -265,11 +265,11 @@
       <thead><tr><th>AI score</th><th>Verdict</th><th>On our 941 test images</th></tr></thead>
       <tbody>
         <tr><td>below <span class="zr">30%</span></td><td>Likely real</td><td>84% of images here were real</td></tr>
-        <tr><td><span class="zr">30%</span> to under <span class="za">50%</span></td><td>Uncertain</td><td>48% AI and 52% real, close to a coin toss. About 30% of images land here.</td></tr>
+        <tr><td><span class="zr">30%</span> to under <span class="za">50%</span><br><small>the 40% decision line sits in the middle</small></td><td>Uncertain</td><td>48% AI and 52% real, close to a coin toss. About 30% of images land here.</td></tr>
         <tr><td><span class="za">50%</span> and above</td><td>Likely AI-generated</td><td>78% of images here were AI</td></tr>
       </tbody>
     </table>
-    <p class="small">The model's own decision line is 40%. The uncertain range sits 10 points either side of it, from 30% to 50%. The score is the model's own number and is not a probability, but on our test images it tracked how often photos were AI fairly closely. That width is a judgement call: a wider range is more accurate but leaves more photos without an answer.</p>
+    <p class="small">Two different numbers are in play. The model's own decision line is 40%: that is where it switches from leaning real to leaning AI, and it is the line used for the accuracy and confusion matrix. What you see on screen has three verdicts, so a 10-point band either side of 40% (30% to 50%) is shown as Uncertain, and only scores outside the band get a firm answer. The score is the model's own number and is not a probability, but on our test images it tracked how often photos were AI fairly closely. That width is a judgement call: a wider range is more accurate but leaves more photos without an answer.</p>
   </div>
 
   <div class="panel">
