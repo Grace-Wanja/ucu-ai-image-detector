@@ -225,7 +225,7 @@ const drop = $("drop");
 ["dragleave", "drop"].forEach((t) => document.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
 document.addEventListener("drop", (e) => {
   const f = e.dataTransfer && e.dataTransfer.files[0]; if (!f) return;
-  if (/^video\//.test(f.type)) onVideo(f); else if (!$("v-lab").hidden && e.dataTransfer.files.length > 1) return; else onPhoto(f);
+  if (/^video\//.test(f.type)) return; else if (!$("v-lab").hidden && e.dataTransfer.files.length > 1) return; else onPhoto(f);
 });
 document.addEventListener("paste", (e) => { const it = [...(e.clipboardData || {}).items || []].find((i) => i.type.startsWith("image/")); if (it) onPhoto(it.getAsFile()); });
 $("tolab").addEventListener("click", () => show("lab"));
@@ -264,90 +264,6 @@ async function runLab() {
 }
 $("labrun").addEventListener("click", runLab);
 
-/* ---------------- video ---------------- */
-let vRun = 0, vPoints = [];
-function seekTo(video, t) {
-  return new Promise((res, rej) => {
-    const done = () => { video.removeEventListener("seeked", done); res(); };
-    video.addEventListener("seeked", done);
-    setTimeout(() => { video.removeEventListener("seeked", done); rej(new Error("seek timeout")); }, 8000);
-    video.currentTime = t;
-  });
-}
-async function onVideo(file) {
-  if (!file) return;
-  show("video"); $("verror").hidden = true;
-  const run = ++vRun, video = $("vplayer");
-  if (video.dataset.url) URL.revokeObjectURL(video.dataset.url);
-  video.dataset.url = video.src = URL.createObjectURL(file);
-  $("vwork").hidden = false; $("vframes").innerHTML = ""; vPoints = []; drawChart();
-  $("vverdictbox").className = "verdict"; $("vverdict").textContent = "Checking frames"; $("vscore").textContent = ""; $("vvwhy").textContent = "";
-  try {
-    await ensureModel();
-    await new Promise((res, rej) => { if (video.readyState >= 1) return res(); video.onloadedmetadata = res; video.onerror = () => rej(new Error("unreadable")); });
-    const dur = video.duration;
-    if (!isFinite(dur) || dur <= 0 || !video.videoWidth) throw new Error("unreadable");
-    const n = Math.max(2, Math.min(parseInt($("vcount").value, 10), Math.floor(dur * 4) || 2));
-    const c = document.createElement("canvas"); c.width = video.videoWidth; c.height = video.videoHeight;
-    const g = c.getContext("2d", { willReadFrequently: true });
-    $("vstop").hidden = false;
-    for (let i = 0; i < n && run === vRun; i++) {
-      const t = dur * (i + 0.5) / n;
-      await seekTo(video, t);
-      g.drawImage(video, 0, 0);
-      const bmp = await createImageBitmap(c);
-      const { p } = await scoreBitmap(bmp);
-      const faces = [];
-      if (run !== vRun) { bmp.close && bmp.close(); break; }
-      const fp = faces.map((x) => x.p).filter((x) => x != null), worst = fp.length ? Math.max(...fp) : null;
-      const pt = { t, p, faces: faces.length, worst, thumb: thumbOf(bmp, 184, faces) }; bmp.close && bmp.close();
-      vPoints.push(pt); drawChart(dur);
-      const v = verdictFor(p), b = document.createElement("button");
-      b.className = VCLASS[v]; b.innerHTML = `<img src="${pt.thumb}" alt="Frame at ${t.toFixed(1)} seconds">${t.toFixed(1)} s, ${(100 * p).toFixed(0)}%`;
-      b.addEventListener("click", () => { video.currentTime = t; });
-      $("vframes").appendChild(b);
-      $("vstate").textContent = `Checked frame ${i + 1} of ${n}`;
-    }
-    $("vstop").hidden = true;
-    if (!vPoints.length) return;
-    const ps = vPoints.map((x) => x.p), mean = ps.reduce((a, b) => a + b, 0) / ps.length, hot = ps.filter((p) => p >= AI_FROM).length;
-    const v = verdictFor(mean);
-    $("vverdictbox").className = "verdict " + VCLASS[v];
-    $("vverdict").textContent = { "real": "Frame scores are mostly low", "AI-generated": "Frame scores are mostly high", "uncertain": "Frame scores are mixed" }[v];
-    $("vscore").innerHTML = `<span>${(100 * mean).toFixed(1)}%</span> average AI score over ${ps.length} frames`;
-    const withFaces = vPoints.filter((x) => x.faces > 0).length, most = Math.max(...vPoints.map((x) => x.faces));
-    $("vvwhy").textContent = `${hot} of ${ps.length} frames read as likely AI. Highest frame ${(100 * Math.max(...ps)).toFixed(0)}%, lowest ${(100 * Math.min(...ps)).toFixed(0)}%. ` +
-      "";
-    $("vstate").textContent = run === vRun ? "Done" : "Stopped";
-    saveHistory({ kind: "video", name: file.name || "recorded clip", p: mean, verdict: v, w: video.videoWidth, h: video.videoHeight, thumb: vPoints[Math.floor(vPoints.length / 2)].thumb });
-  } catch (e) {
-    console.error(e); $("vstop").hidden = true;
-    $("verror").textContent = e.message === "unreadable" ? "This browser could not open that video. MP4 files recorded on a phone work best." : "The video check stopped early. Try a shorter clip.";
-    $("verror").hidden = false;
-  }
-}
-function drawChart(dur) {
-  const c = $("vchart"), g = c.getContext("2d"), W = c.width, H = c.height, L = 52, R = 16, T = 14, B = 32;
-  g.clearRect(0, 0, W, H);
-  const y = (p) => T + (1 - p) * (H - T - B), D = dur || (vPoints.length ? vPoints[vPoints.length - 1].t * 1.05 : 1), x = (t) => L + (t / D) * (W - L - R);
-  [[0, REAL_BELOW, "23,128,61"], [REAL_BELOW, AI_FROM, "245,184,0"], [AI_FROM, 1, "196,22,28"]].forEach(([a, b, col]) => { g.fillStyle = `rgba(${col},.2)`; g.fillRect(L, y(b), W - L - R, y(a) - y(b)); });
-  g.fillStyle = css("--mute"); g.font = "600 15px Figtree, sans-serif"; g.textAlign = "right"; g.textBaseline = "middle";
-  [0, REAL_BELOW, AI_FROM, 1].forEach((p) => g.fillText(pct(p), L - 6, y(p)));
-  g.textAlign = "center"; g.textBaseline = "top"; g.fillText("0 s", L, H - B + 8); g.fillText(D.toFixed(0) + " s", W - R - 10, H - B + 8);
-  if (!vPoints.length) return;
-  g.strokeStyle = css("--ink"); g.lineWidth = 2; g.beginPath();
-  vPoints.forEach((pt, i) => (i ? g.lineTo(x(pt.t), y(pt.p)) : g.moveTo(x(pt.t), y(pt.p)))); g.stroke();
-  vPoints.forEach((pt) => { g.fillStyle = `rgb(${tileColour(pt.p)})`; g.beginPath(); g.arc(x(pt.t), y(pt.p), 5, 0, 7); g.fill(); g.strokeStyle = css("--ink"); g.lineWidth = 1.5; g.stroke(); });
-  c._x = x;
-}
-$("vchart").addEventListener("click", (e) => {
-  const c = $("vchart"); if (!vPoints.length || !c._x) return;
-  const px = (e.clientX - c.getBoundingClientRect().left) * c.width / c.clientWidth;
-  const near = vPoints.reduce((a, b) => (Math.abs(c._x(b.t) - px) < Math.abs(c._x(a.t) - px) ? b : a));
-  $("vplayer").currentTime = near.t;
-});
-["vfile"].forEach((id) => $(id).addEventListener("change", (e) => { onVideo(e.target.files[0]); e.target.value = ""; }));
-$("vstop").addEventListener("click", () => { vRun++; $("vstate").textContent = "Stopped"; $("vstop").hidden = true; });
 
 /* ---------------- history (kept on this device only) ---------------- */
 const HKEY = "mz-history-v1";
@@ -386,12 +302,12 @@ window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); inst
 $("install").addEventListener("click", async () => { if (!installEvent) return; installEvent.prompt(); await installEvent.userChoice; installEvent = null; $("install").hidden = true; });
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch((e) => console.warn(e));
 
-window.addEventListener("hashchange", () => { const v = location.hash.slice(1); if (["photo", "video", "lab", "history", "about"].includes(v)) show(v); });
+window.addEventListener("hashchange", () => { const v = location.hash.slice(1); if (["photo", "lab", "history", "about"].includes(v)) show(v); });
 /* ---------------- start ---------------- */
 const first = location.hash.slice(1);
-show(["photo", "video", "lab", "history", "about"].includes(first) ? first : "photo");
+show(["photo", "lab", "history", "about"].includes(first) ? first : "photo");
 startModel();
-window.__mz = { onPhoto, onVideo, runLab, toggleMap, get current() { return current; }, get vPoints() { return vPoints; }, ready: () => modelReady };
+window.__mz = { onPhoto, runLab, toggleMap, get current() { return current; }, ready: () => modelReady };
 
 // landing: cards that open the photo picker, and the verdict reader
 document.querySelectorAll("[data-go=pick]").forEach((b) => b.addEventListener("click", () => $("file").click()));

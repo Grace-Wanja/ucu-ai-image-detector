@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>MazimaCheck</title>
-<meta name="description" content="Check a photo or video before you trust it. Everything runs on your device.">
+<meta name="description" content="Check a photo before you trust it. Everything runs on your device.">
 <meta name="theme-color" content="#071B2B">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -22,7 +22,6 @@
   <nav aria-label="Sections">
   <div class="tabs" role="tablist">
     <button role="tab" data-view="photo" aria-selected="true"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="M4 17l5-4 4 3 3-2 4 3"/></svg><span>Photo</span></button>
-    <button role="tab" data-view="video" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/></svg><span>Video</span></button>
     <button role="tab" data-view="lab" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v6l-5 9a2 2 0 0 0 2 3h12a2 2 0 0 0 2-3l-5-9V3"/><path d="M8 3h8M7 15h10"/></svg><span>Lab</span></button>
     <button role="tab" data-view="history" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span>History</span></button>
     <button role="tab" data-view="about" aria-selected="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg><span>About</span></button>
@@ -72,12 +71,6 @@
           <p>See which parts of the photo push the score up, tile by tile.</p>
           <span class="go">Try it on a photo</span>
         </button>
-        <a class="card" href="#video">
-          <svg class="art a-video" viewBox="0 0 160 100" aria-hidden="true"><rect width="160" height="100" rx="8" fill="#DCEBDD"/><path d="M14 70 L36 62 L58 66 L80 40 L102 48 L124 26 L146 34" fill="none" stroke="#0E7A2B" stroke-width="3" stroke-linejoin="round"/><path d="M14 84h132" stroke="#B3CDB8" stroke-width="2"/><g class="head"><path d="M0 14v72" stroke="#C98A12" stroke-width="2.5"/><circle cy="14" r="5" fill="#C98A12"/></g></svg>
-          <h3>Video timeline (experimental)</h3>
-          <p>Frames are pulled from a clip and scored, so you can see where the score rises and jump straight there.</p>
-          <span class="go">Check a video</span>
-        </a>
         <a class="card" href="#lab">
           <svg class="art a-stress" viewBox="0 0 160 100" aria-hidden="true"><rect width="160" height="100" rx="8" fill="#DCEBDD"/><g fill="#fff" stroke="#0E7A2B" stroke-width="2.5"><rect class="s1" x="12" y="22" width="44" height="56"/><rect class="s2" x="62" y="30" width="36" height="46"/><rect class="s3" x="104" y="38" width="28" height="36"/><rect class="s4" x="138" y="46" width="14" height="26"/></g></svg>
           <h3>Chat-app stress test</h3>
@@ -144,35 +137,6 @@
   </div>
 </section>
 
-<!-- ============================== VIDEO ============================== -->
-<section id="v-video" class="view" hidden>
-  <div class="hband">
-  <h1>Check a <span class="mark">video</span></h1>
-  <p class="lede">MazimaCheck pulls still frames from the clip, scores each one, and draws the score across time so you can see where it rises.</p>
-  </div>
-  <p class="caution">Experimental. Each frame is checked like a photo, and the chart shows how the score changes through the clip. Video is heavily compressed, which hides the traces the model looks for, so treat this as a guide to which moments to look at again, not a verdict on the whole video.</p>
-  <div class="dropbtns">
-    <label class="pill gold">Choose a video<input id="vfile" type="file" accept="video/*" hidden></label>
-    <label class="inline">Frames to check <select id="vcount"><option>8</option><option selected>16</option><option>32</option></select></label>
-  </div>
-  <p id="verror" class="error" role="alert" hidden></p>
-  <div id="vwork" hidden>
-    <div class="desk">
-      <div class="tray">
-        <video id="vplayer" controls playsinline muted></video>
-        <div class="traybar"><span id="vstate" class="hint" role="status"></span><button id="vstop" class="pill line" hidden>Stop</button></div>
-      </div>
-      <div class="readings">
-        <div class="verdict" id="vverdictbox"><p class="vlabel" id="vverdict">Checking frames</p><p class="vscore"><span id="vscore"></span></p><p class="vwhy" id="vvwhy"></p></div>
-        <h2>Score across the clip</h2>
-        <canvas id="vchart" width="640" height="220" role="img" aria-label="AI score for each checked frame"></canvas>
-        <p class="small">Tap a point to jump the video to that moment.</p>
-        <div id="vframes" class="frames"></div>
-      </div>
-    </div>
-  </div>
-</section>
-
 <!-- ============================== LAB ============================== -->
 <section id="v-lab" class="view" hidden>
   <div class="hband">
@@ -229,7 +193,7 @@
   <p class="lede">Checks you have run on this device. Nothing here is sent anywhere, and only a small thumbnail is kept.</p>
   </div>
   <div class="brow"><button id="hexport" class="pill line">Download as CSV</button><button id="hclear" class="pill line danger">Clear history</button></div>
-  <p id="hempty" class="hint">No checks yet. Your first photo or video check will appear here.</p>
+  <p id="hempty" class="hint">No checks yet. Your first photo check will appear here.</p>
   <div id="hlist" class="hlist"></div>
 </section>
 
@@ -237,7 +201,7 @@
 <section id="v-about" class="view" hidden>
   <div class="hband">
   <h1>How it <span class="mark">works</span></h1>
-  <p class="lede">MazimaCheck helps you check photos and videos before you share or believe them. Here is how it reaches a verdict and how to read one.</p>
+  <p class="lede">MazimaCheck helps you check photos before you share or believe them. Here is how it reaches a verdict and how to read one.</p>
   </div>
 
     <section class="read panelwrap" aria-labelledby="readh">
@@ -295,12 +259,12 @@
 
 </main>
 
-<footer class="foot"><div><b>MazimaCheck</b><p>Check it before you share it. Made in Uganda, for anyone who shares photos online.</p></div><nav aria-label="Footer"><a href="#photo">Photo</a><a href="#video">Video</a><a href="#lab">Lab</a><a href="#history">History</a><a href="#about">How it works</a></nav></footer>
+<footer class="foot"><div><b>MazimaCheck</b><p>Check it before you share it. Made in Uganda, for anyone who shares photos online.</p></div><nav aria-label="Footer"><a href="#photo">Photo</a><a href="#lab">Lab</a><a href="#history">History</a><a href="#about">How it works</a></nav></footer>
 
 <script src="ort/ort.wasm.min.js"></script>
 <script src="engine.js?v=6"></script>
 <script src="faces.js?v=4"></script>
-<script src="app.js?v=20"></script>
+<script src="app.js?v=21"></script>
 <script src="batch.js?v=2"></script>
 </body>
 </html>

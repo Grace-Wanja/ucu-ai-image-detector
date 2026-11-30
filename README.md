@@ -1,6 +1,6 @@
 # MazimaCheck
 
-Check a photo or video before you trust it. MazimaCheck estimates whether an image is AI-generated, shows where its suspicion is highest, boxes and checks faces, and tests whether the verdict survives chat-app compression. Everything runs in your browser: nothing is uploaded.
+Check a photo before you trust it. MazimaCheck estimates whether an image is AI-generated, shows where its suspicion is highest, and tests whether the verdict survives chat-app compression. Everything runs in your browser: nothing is uploaded.
 
 Live at https://mazimacheck.dev (the earlier version is kept at /classic/).
 
