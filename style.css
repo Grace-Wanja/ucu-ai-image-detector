@@ -272,4 +272,11 @@ body{background:
 .card,.panel,.privline{background:rgba(251,252,250,.86);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px)}
 body.res .top{padding-bottom:calc(20px + 70px);margin-bottom:-56px;background:linear-gradient(180deg,transparent 40%,rgba(16,96,54,.7) 78%,rgba(60,150,90,.55) 100%),linear-gradient(112deg,#0F5330 0%,#0A3625 20%,#071B2B 48%,#050B20 76%,#04071A 100%);
   -webkit-mask-image:linear-gradient(180deg,#000 calc(100% - 80px),rgba(0,0,0,.4) calc(100% - 36px),transparent);mask-image:linear-gradient(180deg,#000 calc(100% - 80px),rgba(0,0,0,.4) calc(100% - 36px),transparent)}
+/* Lab: shorter, calmer fades so they don't pull attention from the tests */
+#v-lab .hband{--fade:56px;margin-bottom:6px;background:
+    linear-gradient(180deg,transparent calc(100% - 70px),rgba(16,96,54,.35) 100%),
+    radial-gradient(620px 420px at 2% 22%,rgba(45,150,88,.42),transparent 70%),
+    linear-gradient(112deg,#0F5330 0%,#0A3625 20%,#071B2B 48%,#050B20 76%,#04071A 100%)}
+#v-lab .hband::after{display:none}
+body:has(#v-lab:not([hidden])) .foot{--fade:60px;background:linear-gradient(180deg,#1C5E3C 0,#0A2A26 40px,#06101F 90px)}
 @media print{body.res .top,.hband,.foot{-webkit-mask-image:none;mask-image:none}}
