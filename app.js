@@ -5,13 +5,14 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&l
 const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
 let current = null;            // the photo on the desk: { file, bmp, result, map }
 let modelReady = null, modelFailed = false;
+let after = null;           // set by a card or the Lab: "map" shows the map, "lab" runs the stress test, once the photo is checked
 
 /* ---------------- views ---------------- */
 function show(view) {
   document.querySelectorAll(".view").forEach((s) => (s.hidden = s.id !== "v-" + view));
   document.querySelectorAll(".tabs button").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.view === view)));
   if (view === "history") renderHistory();
-  if (view === "lab") { $("labneed").hidden = !!current; $("labgo").hidden = !current; }
+  if (view === "lab") { $("labneed").hidden = !!current; $("labneed").textContent = "Choose a photo to test. It is checked first, then the stress test runs on its own."; $("labgo").hidden = !current; $("labpick").hidden = !!current; if (current) $("labwhich").textContent = "Photo: " + current.name; }
   if (location.hash !== "#" + view) history.replaceState(null, "", "#" + view);
   window.scrollTo(0, 0);
 }
@@ -65,22 +66,26 @@ async function onPhoto(file) {
   $("error").hidden = true;
   if (!/^image\//.test(file.type) && !/\.(jpe?g|png|webp|bmp|gif)$/i.test(file.name || "")) return photoError("That file is not a picture. Choose a JPG, PNG or WebP photo.");
   if (file.size > MAX_MB * 1024 * 1024) return photoError(`That photo is larger than ${MAX_MB} MB. Choose a smaller copy.`);
-  show("photo");
+  const then = after; after = null;
+  if (then === "lab") { show("lab"); $("labneed").hidden = false; $("labneed").textContent = "Checking your photo first"; $("labgo").hidden = true; $("labpick").hidden = true; }
+  else show("photo");
   $("droptext").textContent = session ? "Checking the photo" : "Your photo is waiting for the model to finish loading. It will be checked automatically.";
   try {
     await ensureModel();
     $("droptext").textContent = "Checking the photo";
     const t0 = performance.now();
     const result = await analyseFile(file, true);
-    const faces = [];
     const ms = performance.now() - t0;
     if (current && current.bmp && current.bmp.close) current.bmp.close();
-    current = { file, bmp: result.bmp, result, faces, map: null, name: file.name || "pasted photo", ms };
+    current = { file, bmp: result.bmp, result, map: null, name: file.name || "pasted photo", ms };
     renderPhoto();
     fileFacts(file).then((f) => renderFacts(f)).catch(() => renderFacts({ exif: {}, credentials: false }));
+    if (then === "map") toggleMap().catch((e) => console.error(e));
+    if (then === "lab") { show("lab"); runLab(); }
     saveHistory({ kind: "photo", name: current.name, p: result.p, verdict: result.label, w: result.width, h: result.height, thumb: thumbOf(result.bmp) });
   } catch (e) {
     console.error(e);
+    if (then === "lab") show("photo");
     photoError(session ? "That photo could not be read. Try saving it again as JPG or PNG." : "The model could not be loaded on this connection. Check the signal and choose the photo again; the download restarts and continues.");
   }
 }
@@ -106,59 +111,8 @@ function renderPhoto() {
   }[r.label]} <a href="#about">How to read a verdict</a>`;
   $("pin").style.left = (100 * r.p) + "%"; $("pinval").textContent = (100 * r.p).toFixed(0) + "%";
   $("notes").innerHTML = r.notes.map((n) => `<li>${esc(n)}</li>`).join("");
-  renderFaces();
   $("facts").innerHTML = "";
   $("droptext").textContent = "You can also drop a photo here or paste one.";
-}
-
-/* ---------------- faces ---------------- */
-function placeOverlay(c) {
-  const img = $("preview"), w = img.clientWidth, h = img.clientHeight, dpr = window.devicePixelRatio || 1;
-  c.style.width = w + "px"; c.style.height = h + "px"; c.style.left = img.offsetLeft + "px"; c.style.top = img.offsetTop + "px";
-  c.width = Math.round(w * dpr); c.height = Math.round(h * dpr);
-  const g = c.getContext("2d"); g.scale(dpr, dpr); return { g, w, h };
-}
-function faceCrop(bmp, f, height = 84) {
-  const pad = 0.2, x = Math.max(0, f.x - pad * f.w), y = Math.max(0, f.y - pad * f.h);
-  const w = Math.min(bmp.width - x, f.w * (1 + 2 * pad)), h = Math.min(bmp.height - y, f.h * (1 + 2 * pad));
-  const c = document.createElement("canvas"); c.height = height * 2; c.width = Math.max(1, Math.round(height * 2 * w / h));
-  c.getContext("2d").drawImage(bmp, x, y, w, h, 0, 0, c.width, c.height);
-  return c.toDataURL("image/jpeg", 0.8);
-}
-function renderFaces() {
-  const faces = current.faces || [], c = $("facecanvas");
-  c.width = c.height = 0;
-  if (!faceSession) { return; }
-  if (false) { $("facetext").textContent = "The face finder did not load, so faces were not looked for."; $("facelist").innerHTML = ""; return; }
-  if (!faces.length) {
-    $("facetext").textContent = "No faces found. Small or turned-away faces can be missed.";
-    $("facelist").innerHTML = ""; return;
-  }
-  const nf = faces.length === 1 ? "face" : "faces";
-  if (forgedNet) {
-    const v = faces.map((f) => faceVerdict(f.p)), bad = v.filter((x) => x === "forged").length, unsure = v.filter((x) => x === "uncertain").length;
-    $("facetext").textContent = `${faces.length} ${nf} found. Experimental face check: ${bad} flagged, ${unsure} uncertain. It recognises one style of face swap and sometimes flags real faces, so treat it as a hint only.` + (faces.length > 12 ? " Only the first 12 were scored." : "");
-  } else $("facetext").textContent = `${faces.length} ${nf} found. The boxes show where the face finder looked. It does not judge faces on their own: the verdict above covers the whole photo.`;
-  const shown = faces.slice(0, 12);
-  $("facelist").innerHTML = shown.map((f, i) => `<figure class="face"><img src="${faceCrop(current.bmp, f)}" alt="Face ${i + 1}"><b>Face ${i + 1}</b><br>${Math.round(f.w)} x ${Math.round(f.h)} px${Math.min(f.w, f.h) < 64 ? ", small" : ""}${faceChip(f)}</figure>`).join("") + (faces.length > shown.length ? `<p class="small">Showing the first ${shown.length}. All ${faces.length} are boxed on the photo.</p>` : "");
-  drawFaces();
-}
-const FACECOL = { real: "#0E7A2B", forged: "#C4161C", uncertain: "#E9B449" };
-function faceChip(f) {
-  const v = faceVerdict(f.p); if (!v) return "";
-  return `<br><span class="tag ${{ real: "real", forged: "ai", uncertain: "unsure" }[v]}">${{ real: "Not flagged", forged: "Flagged (experimental)", uncertain: "Uncertain" }[v]} ${(100 * f.p).toFixed(0)}%</span>`;
-}
-function drawFaces() {
-  const faces = current && current.faces, img = $("preview");
-  if (!faces || !faces.length || !img.clientWidth) return;
-  const { g, w } = placeOverlay($("facecanvas")), k = w / current.bmp.width;
-  g.lineWidth = 2.5; g.font = "700 13px Figtree, sans-serif"; g.textBaseline = "middle";
-  faces.forEach((f, i) => {
-    const col = FACECOL[faceVerdict(f.p)] || "#F5B800";
-    g.strokeStyle = col; g.strokeRect(f.x * k, f.y * k, f.w * k, f.h * k);
-    const tx = f.x * k, ty = Math.max(0, f.y * k - 20);
-    g.fillStyle = col; g.fillRect(tx, ty, 22, 20); g.fillStyle = col === "#F5B800" ? "#07361F" : "#fff"; g.fillText(String(i + 1), tx + 7, ty + 10.5);
-  });
 }
 
 function renderFacts(f) {
@@ -217,7 +171,7 @@ async function toggleMap() {
   drawMap(); $("mapbtn").textContent = "Hide the suspicion map"; $("maplegend").hidden = false;
 }
 $("mapbtn").addEventListener("click", () => toggleMap().catch((e) => { console.error(e); $("mapbtn").disabled = false; $("mapstate").textContent = "The map could not be drawn for this photo."; }));
-window.addEventListener("resize", () => { if ($("mapcanvas").width) drawMap(); if (current && $("facecanvas").width) drawFaces(); });
+window.addEventListener("resize", () => { if ($("mapcanvas").width) drawMap(); });
 
 ["file", "file2"].forEach((id) => $(id).addEventListener("change", (e) => { onPhoto(e.target.files[0]); e.target.value = ""; }));
 const drop = $("drop");
@@ -225,10 +179,13 @@ const drop = $("drop");
 ["dragleave", "drop"].forEach((t) => document.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
 document.addEventListener("drop", (e) => {
   const f = e.dataTransfer && e.dataTransfer.files[0]; if (!f) return;
-  if (/^video\//.test(f.type)) return; else if (!$("v-lab").hidden && e.dataTransfer.files.length > 1) return; else onPhoto(f);
+  if (/^video\//.test(f.type)) return photoError("MazimaCheck checks photos only. Choose a JPG, PNG or WebP photo.");
+  if (!$("v-lab").hidden && e.dataTransfer.files.length > 1) return;
+  if (!$("v-lab").hidden) after = "lab";
+  onPhoto(f);
 });
 document.addEventListener("paste", (e) => { const it = [...(e.clipboardData || {}).items || []].find((i) => i.type.startsWith("image/")); if (it) onPhoto(it.getAsFile()); });
-$("tolab").addEventListener("click", () => show("lab"));
+$("tolab").addEventListener("click", () => { show("lab"); runLab(); });
 
 /* ---------------- lab: chat-app stress test ---------------- */
 const STEPS = [
@@ -267,12 +224,10 @@ $("labrun").addEventListener("click", runLab);
 
 /* ---------------- history (kept on this device only) ---------------- */
 const HKEY = "mz-history-v1";
-function thumbOf(bmp, size = 128, faces = []) {
+function thumbOf(bmp, size = 128) {
   const k = size / Math.max(bmp.width, bmp.height), c = document.createElement("canvas");
   c.width = Math.max(1, Math.round(bmp.width * k)); c.height = Math.max(1, Math.round(bmp.height * k));
   const g = c.getContext("2d"); g.drawImage(bmp, 0, 0, c.width, c.height);
-  g.strokeStyle = "#F5B800"; g.lineWidth = 2;
-  faces.forEach((f) => g.strokeRect(f.x * k, f.y * k, f.w * k, f.h * k));
   return c.toDataURL("image/jpeg", 0.6);
 }
 function readHistory() { try { return JSON.parse(localStorage.getItem(HKEY) || "[]"); } catch (e) { return []; } }
@@ -302,6 +257,12 @@ window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); inst
 $("install").addEventListener("click", async () => { if (!installEvent) return; installEvent.prompt(); await installEvent.userChoice; installEvent = null; $("install").hidden = true; });
 if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("sw.js").catch((e) => console.warn(e));
 
+// in-page links (footer, cards, "How to read a verdict") switch view at once
+document.addEventListener("click", (e) => {
+  const l = e.target.closest && e.target.closest("a[href^='#']"); if (!l || l.classList.contains("brand") || l.classList.contains("skip")) return;
+  const v = l.getAttribute("href").slice(1); if (!["photo", "lab", "history", "about"].includes(v)) return;
+  e.preventDefault(); show(v);
+});
 window.addEventListener("hashchange", () => { const v = location.hash.slice(1); if (["photo", "lab", "history", "about"].includes(v)) show(v); });
 /* ---------------- start ---------------- */
 const first = location.hash.slice(1);
@@ -310,7 +271,16 @@ startModel();
 window.__mz = { onPhoto, runLab, toggleMap, get current() { return current; }, ready: () => modelReady };
 
 // landing: cards that open the photo picker, and the verdict reader
-document.querySelectorAll("[data-go=pick]").forEach((b) => b.addEventListener("click", () => $("file").click()));
+document.querySelectorAll("[data-go]").forEach((b) => b.addEventListener("click", () => {
+  if (b.dataset.go === "lab" && current) { show("lab"); runLab(); return; }
+  after = b.dataset.go === "pick" ? null : b.dataset.go; $("file").click();
+}));
+// choosing a photo the ordinary way never carries over a card's follow-up
+["file", "file2"].forEach((id) => { const l = $(id).closest("label"); l.addEventListener("click", (e) => { if (e.target === l) after = null; }); });
+$("file3").addEventListener("change", (e) => { after = "lab"; onPhoto(e.target.files[0]); e.target.value = ""; });
+$("file4").addEventListener("change", (e) => { after = "lab"; onPhoto(e.target.files[0]); e.target.value = ""; });
+// the logo returns to the start screen
+document.querySelector(".brand").addEventListener("click", (e) => { e.preventDefault(); show("photo"); $("p-result").hidden = true; $("p-empty").hidden = false; });
 (function () {
   const band = document.querySelector(".rband"); if (!band) return;
   const pin = $("rpin"), tabs = [...band.querySelectorAll(".z")];

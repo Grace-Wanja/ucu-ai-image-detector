@@ -1,5 +1,4 @@
 """Model files are complete and match their manifests (no browser needed)."""
-import hashlib
 import json
 from pathlib import Path
 
@@ -13,19 +12,7 @@ def test_photo_model_parts_match_manifest():
     assert 0.0 < m["threshold"] < 1.0
 
 
-def test_face_model_parts_match_manifest_checksum():
-    d = ROOT / "faces"
-    m = json.loads((d / "forged_manifest.json").read_text())
-    h = hashlib.sha256()
-    total = 0
-    for p in m["parts"]:
-        name = p["name"] if isinstance(p, dict) else p
-        b = (d / name).read_bytes()
-        h.update(b)
-        total += len(b)
-    assert total == m["bytes"]
-    assert h.hexdigest() == m["sha256"]
-
-
-def test_face_finder_present():
-    assert (ROOT / "faces" / "yunet.onnx").stat().st_size > 100_000
+def test_classic_version_has_its_own_model():
+    m = json.loads((ROOT / "classic" / "model" / "manifest.json").read_text())
+    sizes = [(ROOT / "classic" / "model" / p).stat().st_size for p in m["parts"]]
+    assert sum(sizes) == m["bytes"]

@@ -1,6 +1,6 @@
 // Keeps the app shell available offline. The scoring model is saved separately by engine.js (Cache Storage "mz-model").
-const SHELL = "mz-shell-v23";
-const FILES = ["./", "index.html", "style.css", "engine.js", "faces.js", "app.js", "batch.js", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png",
+const SHELL = "mz-shell-v25";
+const FILES = ["./", "index.html", "style.css", "engine.js", "app.js", "batch.js", "manifest.webmanifest", "icon.svg", "icon-192.png", "icon-512.png",
   "ort/ort.wasm.min.js", "ort/ort-wasm-simd-threaded.mjs", "ort/ort-wasm-simd-threaded.wasm"];
 self.addEventListener("install", (e) => { e.waitUntil(caches.open(SHELL).then((c) => c.addAll(FILES)).then(() => self.skipWaiting())); });
 self.addEventListener("activate", (e) => {

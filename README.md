@@ -21,7 +21,7 @@ Open http://localhost:8765/ . The first visit downloads about 45 MB of model fil
 ```
 pip install -r requirements.txt
 playwright install chromium
-python -m pytest            # 13 checks: model files, valid input, bad input, edge cases, stress test
+python -m pytest            # 24 checks: model files, valid and bad input, edge cases, stress test, and every button and link
 python scripts/benchmark.py # writes docs/benchmark.json (start-up time, time per photo, download sizes)
 ```
 On a phone, read the line "Checked on this device in X s" under any score.
