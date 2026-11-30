@@ -48,9 +48,10 @@
       <i class="c tl"></i><i class="c tr"></i><i class="c bl"></i><i class="c br"></i>
       <div class="dropinner">
         <div class="dropbtns">
-          <label class="pill gold">Choose a photo<input id="file" type="file" accept="image/*" hidden></label>
+          <label class="pill gold">Choose a photo<input id="file" type="file" accept="image/*" multiple hidden></label>
+          <button type="button" id="tobatch" class="pill line">Check many photos</button>
         </div>
-        <p class="hint" id="droptext">You can also drop a photo here or paste one.</p>
+        <p class="hint" id="droptext">You can also drop a photo here or paste one. Choose several photos at once and they go to the batch test.</p>
         <p id="error" class="error" role="alert" hidden></p>
       </div>
     </div>
@@ -264,7 +265,7 @@
 
 <script src="ort/ort.wasm.min.js"></script>
 <script src="engine.js?v=6"></script>
-<script src="app.js?v=23"></script>
-<script src="batch.js?v=2"></script>
+<script src="app.js?v=24"></script>
+<script src="batch.js?v=3"></script>
 </body>
 </html>

@@ -59,7 +59,7 @@ function ensureModel() {
 }
 
 /* ---------------- photo ---------------- */
-function photoError(msg) { $("error").textContent = msg; $("error").hidden = false; $("droptext").textContent = "You can also drop a photo here or paste one."; }
+function photoError(msg) { $("error").textContent = msg; $("error").hidden = false; $("droptext").textContent = "You can also drop a photo here or paste one. Choose several photos at once and they go to the batch test."; }
 
 async function onPhoto(file) {
   if (!file) return;
@@ -112,7 +112,7 @@ function renderPhoto() {
   $("pin").style.left = (100 * r.p) + "%"; $("pinval").textContent = (100 * r.p).toFixed(0) + "%";
   $("notes").innerHTML = r.notes.map((n) => `<li>${esc(n)}</li>`).join("");
   $("facts").innerHTML = "";
-  $("droptext").textContent = "You can also drop a photo here or paste one.";
+  $("droptext").textContent = "You can also drop a photo here or paste one. Choose several photos at once and they go to the batch test.";
 }
 
 function renderFacts(f) {
@@ -173,14 +173,24 @@ async function toggleMap() {
 $("mapbtn").addEventListener("click", () => toggleMap().catch((e) => { console.error(e); $("mapbtn").disabled = false; $("mapstate").textContent = "The map could not be drawn for this photo."; }));
 window.addEventListener("resize", () => { if ($("mapcanvas").width) drawMap(); });
 
-["file", "file2"].forEach((id) => $(id).addEventListener("change", (e) => { onPhoto(e.target.files[0]); e.target.value = ""; }));
+["file", "file2"].forEach((id) => $(id).addEventListener("change", (e) => {
+  const fs = e.target.files;
+  if (fs && fs.length > 1) { openBatch(fs); e.target.value = ""; return; }   // several photos at once go to the batch test
+  onPhoto(fs[0]); e.target.value = "";
+}));
+function openBatch(fs) {
+  after = null; show("lab");
+  if (fs) onBatchPick(Array.from(fs));
+  setTimeout(() => $("batch").scrollIntoView({ behavior: "smooth", block: "start" }), 50);
+}
+$("tobatch").addEventListener("click", () => openBatch(null));
 const drop = $("drop");
 ["dragenter", "dragover"].forEach((t) => document.addEventListener(t, (e) => { e.preventDefault(); drop.classList.add("over"); }));
 ["dragleave", "drop"].forEach((t) => document.addEventListener(t, (e) => { e.preventDefault(); drop.classList.remove("over"); }));
 document.addEventListener("drop", (e) => {
   const f = e.dataTransfer && e.dataTransfer.files[0]; if (!f) return;
   if (/^video\//.test(f.type)) return photoError("MazimaCheck checks photos only. Choose a JPG, PNG or WebP photo.");
-  if (!$("v-lab").hidden && e.dataTransfer.files.length > 1) return;
+  if (e.dataTransfer.files.length > 1) return openBatch(e.dataTransfer.files);
   if (!$("v-lab").hidden) after = "lab";
   onPhoto(f);
 });

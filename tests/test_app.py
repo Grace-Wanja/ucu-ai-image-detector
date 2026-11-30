@@ -185,3 +185,17 @@ def test_batch_gives_one_final_result_with_the_40_percent_line(page, files, tmp_
     page.wait_for_function("document.querySelector('#btext').textContent.startsWith('Done')", timeout=120_000)
     assert "40% decision line" in page.text_content("#bsum")
     assert page.locator("#cm2 td").count() == 4 and page.locator("#btable tbody tr").count() == 2
+
+
+def test_check_many_photos_button_opens_the_batch_test(page):
+    page.click("#tobatch")
+    assert page.is_visible("#v-lab") and page.is_visible("#batch")
+
+
+def test_several_photos_in_the_main_picker_go_to_the_batch_test(page, files, tmp_path):
+    import shutil
+    a = tmp_path / "x1.jpg"; b = tmp_path / "x2.jpg"
+    shutil.copy(files["normal"], a); shutil.copy(files["normal"], b)
+    page.set_input_files("#file", [str(a), str(b)])
+    page.wait_for_selector("#bfound:not([hidden])")
+    assert page.is_visible("#v-lab") and "Found 2 images" in page.text_content("#bfound")
